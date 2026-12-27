@@ -97,10 +97,10 @@
               <span class="d-name">斗宠挑战（快速推演）</span>
               <span class="badge badge-ok">已支持 · 自动满5次</span>
             </label>
-            <label class="dungeon disabled" title="原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy">
-              <input type="radio" name="dungeon" value="arena" disabled />
-              <span class="d-name">竞技场</span>
-              <span class="badge badge-soon">待接入</span>
+            <label class="dungeon" title="官方快速推演路径，自动挑最弱对手，默认打满剩余奖励次数并领段位奖励；输赢都发仙币和经验">
+              <input type="radio" name="dungeon" value="arena" />
+              <span class="d-name">仙位竞技（快速推演）</span>
+              <span class="badge badge-ok">已支持 · 自动满5次</span>
             </label>
             <label class="dungeon disabled" title="原生接口 netHandler.getWorldBossRoom / enterWorldBossRoom">
               <input type="radio" name="dungeon" value="world_boss" disabled />
@@ -169,6 +169,17 @@
           <label class="check"><input id="chkFallbackBack" type="checkbox" checked /> 打不过自动退上一关（不勾选则失败即停）</label>
         </div>
 
+        <div class="card" id="cardArena" style="display:none">
+          <div class="card-title">仙位竞技自动挑战设置</div>
+          <div class="form-grid">
+            <label>本次最多挑战次数（0=打满剩余奖励次数）
+              <input id="inpArTimes" type="number" min="0" max="20" value="0" />
+            </label>
+          </div>
+          <label class="check"><input id="chkArGrade" type="checkbox" checked /> 打完后自动检查并领取已达成的段位首达奖励（含元宝，未达标自动停止）</label>
+          <div class="hint">走官方 <code>quickFightAiCopy</code> 快速推演结算：<strong>不进副本、不弹结算窗</strong>，留在主城后台完成。实测<strong>输赢都发仙币与经验</strong>（单场仙币约 +80、角色经验数十万），不耗活力、不用速通券。模块自动挑战力最低对手并保持防限流间隔（打满 5 次约 1 分钟，按服务端冷却走不弹报错），达标段位奖励含免费元宝。</div>
+        </div>
+
         <div class="card" id="cardPetArena" style="display:none">
           <div class="card-title">斗宠自动挑战设置</div>
           <div class="form-grid">
@@ -177,7 +188,7 @@
             </label>
           </div>
           <label class="check"><input id="chkPaGrade" type="checkbox" checked /> 打完后自动领取已达成的斗宠段位奖励（免费奖励，服务端校验）</label>
-          <div class="hint">走游戏自带「快速战斗」的官方推演结算：<strong>不进副本、不等动画、不弹结算窗</strong>。单场推演不到 1 秒，但服务端有频率限制，模块自动保持场间隔并自动退避限流（打满 5 次约 25~40 秒）。每场挑<strong>宠物战力最低</strong>的对手，实测<strong>不耗活力、不用速通券</strong>。需出战与防守阵容都满 3 只灵宠。</div>
+          <div class="hint">走游戏自带「快速战斗」的官方推演结算：<strong>不进副本、不等动画、不弹结算窗</strong>。单场推演不到 1 秒，但服务端有频率限制，模块自动保持 12 秒防刷间隔并自动退避限流（打满 5 次约 1 分钟，按服务端冷却走不弹报错）。每场挑<strong>宠物战力最低</strong>的对手，实测<strong>不耗活力、不用速通券</strong>。需出战与防守阵容都满 3 只灵宠。</div>
         </div>
 
         <div class="card" id="cardSweep" style="display:none">

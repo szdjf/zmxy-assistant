@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.2") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.3") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -2342,7 +2342,7 @@ async function autoRun(opts) {
       log('[日常] ① 日历签到 ' + (st.signedToday ? '已签' : '未签') + ' / 周签到 ' + (st.weekSignedToday ? '已签' : '未签') + '；每日免费礼包 ' + (st.indulgenceGot ? '已领' : '未领') + '；诸神免费礼 ' + (st.godPlatGot ? '已领' : (st.hasGodPlat ? '未领' : '未开启')));
       log('[日常] ② 活跃度宝箱 800/2000/4000：当前 ' + st.activeVal + '，已领 ' + JSON.stringify(st.weekReward) + (st.activeVal < 4000 ? '（还差 ' + (4000 - st.activeVal) + ' 活跃度，做任一加活跃度的日常玩法即可补）' : ''));
       log('[日常] ③ 库存：悬赏令 ' + st.wantedTicket + ' 张、速通券 ' + st.sweepTicket + ' 张、限时速通券 ' + st.sweepTimeTicket + ' 张、活力 ' + st.energy + '；悬赏待做 ' + st.wantedCount + ' 个（奖励上限 ' + st.wantedLimit + '，本功能不消耗任何券）');
-      log('[日常] ④ 活跃度玩法今日存档计数：罗汉堂 ' + s.luoHanNum + '、万灵塔 ' + s.wanLingTaLimit + '、幻境 ' + s.rogueLikeLimit + '、噩梦 ' + s.nightmareLimit + '、竞技 ' + s.arenaLimit + '、斗宠 ' + s.petArenaLimit + '、玲珑宝塔剩余 ' + s.sacredTowerLimit + '、昆仑塔 ' + s.klTowerLimit + '、联盟BOSS ' + s.leagueBossLimit + '、神骑速运 ' + s.rideTransportLimit + '、七星浩劫 ' + s.starHavocLimit + '（已用/剩余口径以各玩法面板为准）');
+      log('[日常] ④ 活跃度玩法今日存档计数：罗汉堂 ' + s.luoHanNum + '、万灵塔 ' + s.wanLingTaLimit + '、幻境 ' + s.rogueLikeLimit + '、噩梦 ' + s.nightmareLimit + '、仙位竞技剩余 ' + s.arenaLimit + '、斗宠剩余 ' + s.petArenaLimit + '、玲珑宝塔剩余 ' + s.sacredTowerLimit + '、昆仑塔 ' + s.klTowerLimit + '、联盟BOSS ' + s.leagueBossLimit + '、神骑速运 ' + s.rideTransportLimit + '、七星浩劫 ' + s.starHavocLimit + '（已用/剩余口径以各玩法面板为准）');
       log('[日常] ⑤ 活跃度任务表 ' + (st.activeTable || []).length + ' 项均为玩法型（服务端按实际游玩计次）；可联动自动模块：玲珑宝塔、主线自动推关、自动战斗快速加速');
     }
     log('[日常] 本次一键领取 ' + claimed.length + ' 项：' + (claimed.length ? claimed.join('、') : '无（今日可领奖励已领完或未达标）'));
@@ -2623,8 +2623,8 @@ async function autoRun(opts) {
       if (Number(r.ret) === 1) wins++; else losses++;
       const ca = r.res && r.res.changeArena;
       log('[斗宠] 第 ' + fought + ' 场：' + (Number(r.ret) === 1 ? '胜利' : '失败') + '（对手战力 ' + bestP + '），耗时 ' + (Date.now() - t0) + 'ms，斗宠币 +' + gainedMoney + '，道具 ' + itemCount + ' 项' + (ca ? '，排名 ' + (ca.rank || '-') : '') + '，剩余奖励次数 ' + PetManager.getArenaLimit());
-      // 服务端对斗宠协议有频率限制，正常间隔 3.5 秒避免触发限流
-      await sleep(3500);
+      // 服务端 createSinglePlayerCopy 有约 10~12 秒防刷冷却，保持 12 秒间隔避免触发「请求频繁」飘字
+      await sleep(12000);
     }
 
     let gradeClaimed = [];
@@ -2634,6 +2634,152 @@ async function autoRun(opts) {
 
     const summary = { ok: true, fought, wins, losses, petMoneyGained: petMoney, gradeRewardsClaimed: gradeClaimed, arenaLimitLeft: PetManager.getArenaLimit(), score: PetManager.getArenaScore() };
     log('[斗宠] 本次斗宠结束：共 ' + fought + ' 场（胜 ' + wins + ' / 负 ' + losses + '），累计斗宠币 +' + petMoney + '，段位奖励新领 ' + gradeClaimed.length + ' 项，当前积分 ' + summary.score + '，剩余奖励次数 ' + summary.arenaLimitLeft);
+    return summary;
+  }
+
+  // ===== 仙位竞技自动挑战（与斗宠同款 quickFightAiCopy 快速推演 + copyHistory 直结分支，不进副本不弹窗） =====
+  function arRunOneFast(params) {
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = obj => { if (settled) return; settled = true; clearTimeout(timer); resolve(obj); };
+      const timer = setTimeout(() => finish({ ok: false, reason: '仙位竞技推演结算超时(40s)' }), 40000);
+      try {
+        MUtil.checkCopyParam(params);
+        copyHandler.enterSingleCopyNew(params, function (t) {
+          try { MUtil.checkPpppmEEE(t, params.params && params.params.ppppm); } catch (e) {}
+          try {
+            if (t && t.hasOwnProperty('copyHistory')) {
+              const ev = (t.params && t.params.evaluate !== undefined) ? t.params.evaluate : 1;
+              ModelManager.updateSettleData(t, ev);
+              if (t.changeArena && t.changeArena.hasOwnProperty('newScore')) ArenaManager.setArenaScore(t.changeArena.newScore);
+              if (t.otherData && t.otherData.addBox) ModelManager.addSurpriseBoxBag(t.otherData.addBox);
+              return finish({ ok: true, ret: ev, res: t });
+            }
+            if (t && t.hasOwnProperty('info')) {
+              MUtil.quickFightAiCopy({
+                serverData: t,
+                hideEffectFn: function () { finish({ ok: false, reason: '仙位竞技快速推演未完成（可能被前置状态拦截）' }); },
+                settleFn: function (sres) {
+                  try {
+                    const r = sres && sres.res;
+                    if (r && r.changeArena && r.changeArena.hasOwnProperty('newScore')) ArenaManager.setArenaScore(r.changeArena.newScore);
+                    if (r && r.otherData && r.otherData.addBox) ModelManager.addSurpriseBoxBag(r.otherData.addBox);
+                  } catch (e) {}
+                  finish({ ok: true, ret: sres && sres.ret, res: sres && sres.res });
+                }
+              });
+            } else finish({ ok: false, reason: '服务端返回未知结构：' + Object.keys(t || {}).join(',') });
+          } catch (e) { finish({ ok: false, reason: '推演异常：' + String((e && e.message) || e) }); }
+        }, null, function (err) { finish({ ok: false, reason: String((err && (err.error || err.message)) || err || '进入仙位竞技请求失败') }); });
+      } catch (e) { finish({ ok: false, reason: String((e && e.message) || e) }); }
+    });
+  }
+
+  function arFetchEnemies() {
+    return new Promise(resolve => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(null); } }, 12000);
+      try {
+        netHandler.arenaGetEnemy(function (r) {
+          if (done) return; done = true; clearTimeout(t);
+          try { if (r && r.score !== undefined) ArenaManager.setArenaScore(r.score); if (r && r.rank) ArenaManager.setArenaRank(r.rank); } catch (e) {}
+          resolve(r || null);
+        });
+      } catch (e) { if (!done) { done = true; clearTimeout(t); resolve(null); } }
+    });
+  }
+
+  async function arClaimGradeRewards() {
+    const list = [];
+    try {
+      const rows = Object.values(dataApi.arena.data).map(x => ({ id: Number(x.id), integral: Number(x.integral) || 0 })).sort((a, b) => a.integral - b.integral);
+      for (const row of rows) {
+        const claimed = ArenaManager.getGradingReward ? (ArenaManager.getGradingReward() || []) : [];
+        if (claimed.indexOf(row.id) >= 0) continue;
+        const r = await new Promise(resolve => {
+          let done = false;
+          const finish = res => { if (done) return; done = true; clearTimeout(t); resolve(res); };
+          const t = setTimeout(() => finish(null), 8000);
+          try { netHandler.arenaGetGradingReward(row.id, function (res) { finish(res || null); }, function (err) { finish({ error: (err && (err.error || err.message)) || 'rejected' }); }); } catch (e) { finish(null); }
+        });
+        if (r && r.drops && !r.error) {
+          try { ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
+          try { if (r.gradingReward) ArenaManager.setGradingReward(r.gradingReward); } catch (e) {}
+          list.push(row.id);
+          log('[仙位竞技] 领取段位首达奖励 id=' + row.id + ' 成功（含元宝/仙币）');
+          await sleep(400);
+        } else {
+          log('[仙位竞技] 下一未领段位（id=' + row.id + '，需积分 ' + row.integral + '）尚未达成，停止领取');
+          break;
+        }
+      }
+    } catch (e) { log('[仙位竞技] 段位奖励检查异常：' + String(e)); }
+    return list;
+  }
+
+  async function arenaRun(opts) {
+    opts = opts || {};
+    const wantTimes = Math.max(0, Number(opts.times) || 0); // 0 = 打满剩余奖励次数
+    const nowBj = new Date(typeof ModelManager.getNowTimeBj === 'function' ? ModelManager.getNowTimeBj() : Date.now());
+    if (nowBj.getDay() === 0 && nowBj.getHours() >= 23) return { ok: false, reason: '周日晚 23 点后为仙位竞技结算期，官方禁止挑战' };
+
+    let myPower = 0; try { myPower = ModelManager.getCurrFightPower(); } catch (e) {}
+    log('[仙位竞技] 开始自动挑战：我方战力约 ' + myPower + '，剩余奖励次数 ' + ArenaManager.getArenaLimit() + '，' + (wantTimes > 0 ? '本次最多 ' + wantTimes + ' 场' : '计划打满剩余奖励次数') + '（输赢均发仙币与经验，目标为清满每日次数）');
+
+    let fought = 0, wins = 0, losses = 0, arenaMoney = 0, rateLimitRetries = 0, otherFailStreak = 0, attempts = 0;
+    const hardCap = (wantTimes > 0 ? wantTimes : 20) + 12;
+    while (attempts < hardCap) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      const rem = ArenaManager.getArenaLimit();
+      if (rem < 1) { log('[仙位竞技] 今日奖励次数已用完（剩余 ' + rem + '），停止'); break; }
+      if (wantTimes > 0 && fought >= wantTimes) break;
+
+      attempts++;
+      const data = await arFetchEnemies();
+      const enemies = (data && data.enemy) || [];
+      if (!enemies.length) {
+        rateLimitRetries++;
+        if (rateLimitRetries > 6) { log('[仙位竞技] 获取对手持续失败，停止'); break; }
+        log('[仙位竞技] 未获取到对手列表，等待 8 秒后重试'); await sleep(8000); attempts--; continue;
+      }
+      let bestIdx = 0, bestP = Infinity, bestPowerTarget = 0;
+      enemies.forEach((o, idx) => {
+        const p = Number(o.fightpoint) || 0;
+        if (p < bestP) { bestP = p; bestIdx = idx; bestPowerTarget = p; }
+      });
+      const params = { stageId: StageId.arena.id, clearId: bestIdx, targetUid: enemies[bestIdx].uid, tarFightpoint: bestPowerTarget };
+      const t0 = Date.now();
+      const r = await arRunOneFast(params);
+      if (!r.ok) {
+        const msg = String(r.reason || '');
+        if (msg.indexOf('频繁') >= 0 || msg.indexOf('超时') >= 0 || msg.indexOf('timeout') >= 0) {
+          rateLimitRetries++;
+          if (rateLimitRetries > 6) { log('[仙位竞技] 服务端限流持续未恢复，本次先停止，稍后再点可续打剩余次数'); break; }
+          log('[仙位竞技] 遇到限流（' + msg + '），等待 9 秒冷却后再试（第 ' + rateLimitRetries + '/6 次退避）');
+          await sleep(9000); attempts--; continue;
+        }
+        otherFailStreak++;
+        log('[仙位竞技] 挑战未完成：' + msg + (otherFailStreak < 3 ? '，3 秒后重试' : '，连续失败停止'));
+        if (otherFailStreak >= 3) break;
+        await sleep(3000); continue;
+      }
+      otherFailStreak = 0; fought++;
+      const r_drops = (r.res && r.res.drops) || null;
+      const items = (r_drops && (r_drops.items || (Array.isArray(r_drops) ? r_drops : []))) || [];
+      let gainedMoney = 0, itemCount = 0;
+      if (Array.isArray(items)) for (const it of items) { if (!it) continue; itemCount++; if (Number(it.id) === 17) gainedMoney += Number(it.num) || 0; }
+      arenaMoney += gainedMoney;
+      if (Number(r.ret) === 1) wins++; else losses++;
+      const ca = r.res && r.res.changeArena;
+      log('[仙位竞技] 第 ' + fought + ' 场：' + (Number(r.ret) === 1 ? '胜利' : '失败') + '（对手战力 ' + bestP + '），耗时 ' + (Date.now() - t0) + 'ms，仙币 +' + gainedMoney + '，道具 ' + itemCount + ' 项' + (ca ? '，排名 ' + (ca.rank || '-') : '') + '，剩余奖励次数 ' + ArenaManager.getArenaLimit());
+      await sleep(12000);
+    }
+
+    let gradeClaimed = [];
+    if (opts.claimReward !== false) { try { gradeClaimed = await arClaimGradeRewards(); } catch (e) {} }
+
+    const summary = { ok: true, fought, wins, losses, arenaMoneyGained: arenaMoney, gradeRewardsClaimed: gradeClaimed, arenaLimitLeft: ArenaManager.getArenaLimit(), score: ArenaManager.getArenaScore() };
+    log('[仙位竞技] 本次结束：共 ' + fought + ' 场（胜 ' + wins + ' / 负 ' + losses + '），累计仙币 +' + arenaMoney + '，新领段位奖励 ' + gradeClaimed.length + ' 项，当前积分 ' + summary.score + '，剩余奖励次数 ' + summary.arenaLimitLeft);
     return summary;
   }
 
@@ -2715,10 +2861,16 @@ async function autoRun(opts) {
       ready: true,
       group: 'PVP / 竞技',
       name: '斗宠挑战（快速推演）',
-      hint: '官方 ArenaPetChallenge 快速战斗同款：自动挑最弱对手 + quickFightAiCopy 内存推演 + gameSettle 服务端校验结算，不进副本、不弹结算窗、不耗活力/速通券。单场推演不到 1 秒，但服务端有频率限制，模块自动保持约 4 秒场间隔与限流退避，打满 5 次约 25~40 秒。打完自动领取已达成的段位奖励。需出战/防守阵容满 3 只。',
+      hint: '官方 ArenaPetChallenge 快速战斗同款：自动挑最弱对手 + quickFightAiCopy 内存推演 + gameSettle 服务端校验结算，不进副本、不弹结算窗、不耗活力/速通券。单场推演不到 1 秒，但服务端有频率限制，模块自动保持 12 秒防刷间隔并带限流退避，打满 5 次约 1 分钟，无报错飘字。打完自动领取已达成的段位奖励。需出战/防守阵容满 3 只。',
       run: async (opts) => petArenaRun(opts || {}),
     },
-    arena: { ready: false, group: 'PVP / 竞技', name: '竞技场', hint: '原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy' },
+    arena: {
+      ready: true,
+      group: 'PVP / 竞技',
+      name: '仙位竞技（快速推演）',
+      hint: '官方 quickFightAiCopy 快速推演 + gameSettle 服务端结算（同时兼容 copyHistory 直结）：自动挑战力最低对手，留在主城后台运行，不进副本、不弹结算窗、不耗活力/速通券（输赢均发仙币与经验）。默认打满今日剩余奖励次数（5 次），并自动领取已达成的未领段位首达奖励（含元宝）。带 12 秒防刷间隔与限流退避，打满 5 次约 1 分钟无报错飘字。',
+      run: async (opts) => arenaRun(opts || {}),
+    },
     world_boss: { ready: false, group: 'PVP / 竞技', name: '世界 BOSS', hint: '原生接口 netHandler.getWorldBossRoom / enterWorldBossRoom' },
     wanted: { ready: false, group: '日常 / 资源', name: '悬赏任务', hint: '原生接口 netHandler.getWantedTask / acceptWantedTask / completeWantedTask' },
     zld_baoku_merchant: { ready: false, group: '日常 / 资源', name: '镇妖塔 / 百宝库 / 神秘商人', hint: '待探查具体模块入口与原生接口' },
@@ -2765,7 +2917,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.4.2",
+      ver: "0.4.3",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -2883,7 +3035,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.4.2", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.4.2" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.2");
+  window.__ZM_ENGINE__ = { version: "0.4.3", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.4.3" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.3");
 })();

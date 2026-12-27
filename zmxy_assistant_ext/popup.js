@@ -1,0 +1,273 @@
+// 控制面板逻辑：配置保存、指令下发、实时状态与日志渲染
+(() => {
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  if (params.get('big')) document.body.classList.add('big');
+
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0 };
+  let cfg = { ...DEFAULT_CFG };
+  let botStatus = null;
+  let botState = { state: 'idle' };
+
+  function toast(msg, kind) {
+    const el = $('toast');
+    el.textContent = msg || '';
+    el.className = 'toast' + (kind ? ' ' + kind : '');
+  }
+
+  function routeCmd(action, extra) {
+    return chrome.runtime.sendMessage({ type: 'ROUTE_CMD', action, ...(extra || {}) });
+  }
+
+  // ---------- 配置读写 ----------
+  function readForm() {
+    return {
+      rewardId: Number($('selReward').value) || 3,
+      mode: Number($('selMode').value) || 1,
+      maxRooms: Math.max(1, Number($('inpMaxRooms').value) || 14),
+      triesPerLevel: Math.max(1, Number($('inpTries').value) || 6),
+      maxBossEngagements: Math.max(1, Number($('inpBossTries').value) || 6),
+      planStr: ($('inpPlan').value || '').trim(),
+      downgrade: $('chkDowngrade').checked,
+      startStage: ($('inpStartStage').value || '').trim(),
+      maxStages: Math.max(1, Number($('inpMaxStages').value) || 30),
+      stageTimeout: Math.max(60, Number($('inpStageTimeout').value) || 240),
+      backLimit: Math.max(0, Number($('inpBackLimit').value) || 3),
+      fallbackBack: $('chkFallbackBack').checked,
+      afStage: ($('inpAfStage').value || '').trim(),
+      afNum: Math.max(1, Math.min(20, Number($('inpAfNum').value) || 1)),
+      afTickets: Math.max(0, Number($('inpAfTickets').value) || 0),
+    };
+  }
+  function applyForm(c) {
+    $('selReward').value = String(c.rewardId || 3);
+    $('selMode').value = String(c.mode || 1);
+    $('inpMaxRooms').value = c.maxRooms || 14;
+    $('inpTries').value = c.triesPerLevel || 6;
+    $('inpBossTries').value = c.maxBossEngagements || 6;
+    $('inpPlan').value = c.planStr != null ? c.planStr : '3:1';
+    $('chkDowngrade').checked = c.downgrade !== false;
+    $('inpStartStage').value = c.startStage != null ? c.startStage : '';
+    $('inpMaxStages').value = c.maxStages || 30;
+    $('inpStageTimeout').value = c.stageTimeout || 240;
+    $('inpBackLimit').value = c.backLimit != null ? c.backLimit : 3;
+    $('chkFallbackBack').checked = c.fallbackBack !== false;
+    $('inpAfStage').value = c.afStage != null ? c.afStage : '';
+    $('inpAfNum').value = c.afNum || 1;
+    $('inpAfTickets').value = c.afTickets != null ? c.afTickets : 0;
+    syncModuleCards();
+  }
+  function currentModule() {
+    const r = document.querySelector('input[name="dungeon"]:checked');
+    return r ? r.value : 'linglong';
+  }
+  function syncModuleCards() {
+    const m = currentModule();
+    $('cardMainline').style.display = (m === 'mainline') ? '' : 'none';
+    $('cardAutoFight').style.display = (m === 'auto_fight_fast') ? '' : 'none';
+    $('cardLinglong').style.display = (m === 'linglong') ? '' : 'none';
+  }
+  function saveForm() {
+    cfg = readForm();
+    chrome.storage.local.set({ llConfig: cfg });
+  }
+  function parsePlan(planStr) {
+    return String(planStr || '').split(',').map(s => s.trim()).filter(Boolean).map(s => {
+      const a = s.split(':').map(Number);
+      if (a.length === 2 && a[0] >= 1 && a[0] <= 5 && a[1] >= 1 && a[1] <= 5) return { rewardId: a[0], mode: a[1] };
+      return null;
+    }).filter(Boolean);
+  }
+
+  // ---------- 渲染状态 ----------
+  const PHASE_TEXT = { hub: '主塔枢纽', room: '房间内', loading_or_ui: '主城 / 界面', no_scene: '场景加载中', err: '读取异常' };
+  function fmtNum(n) { return n == null ? '—' : Number(n).toLocaleString('en-US'); }
+
+  function renderState() {
+    const st = botState.state || 'idle';
+    const pill = $('statePill');
+    if (st === 'running') { pill.textContent = '运行中'; pill.className = 'pill pill-run'; }
+    else if (st === 'paused') { pill.textContent = '已暂停'; pill.className = 'pill pill-pause'; }
+    else if (st === 'reloading') { pill.textContent = '重载自愈中'; pill.className = 'pill pill-pause'; }
+    else if (st === 'stopping') { pill.textContent = '停止中'; pill.className = 'pill pill-pause'; }
+    else { pill.textContent = '未运行'; pill.className = 'pill pill-idle'; }
+
+    const running = st === 'running' || st === 'paused';
+    $('btnStart').disabled = running;
+    $('btnStop').disabled = !running && st !== 'stopping';
+    $('btnPause').disabled = !running;
+    $('btnPause').textContent = st === 'paused' ? '▶ 继续' : '⏸ 暂停';
+  }
+
+  function renderStatus(s) {
+    botStatus = s;
+    if (s && s.engineState && (!botState || botState.state !== s.engineState)) {
+      botState = { state: s.engineState };
+      renderState();
+    }
+    const conn = $('connPill');
+    const snap = s && s.snap;
+    const connected = !!(snap && !snap.error && snap.phase && snap.phase !== 'no_scene');
+    conn.textContent = connected ? '游戏已连接' : '未连接游戏';
+    conn.className = 'pill ' + (connected ? 'pill-ok' : 'pill-off');
+    if (!snap) return;
+
+    const ex = s.extra || {};
+    $('stFreeLeft').textContent = ex.freeLeft == null ? '—' : `${ex.freeLeft}`;
+    const keys = ex.completeLog ? Object.keys(ex.completeLog) : [];
+    $('stComplete').textContent = keys.length ? keys.map(k => ({ '1': '80级', '2': '90级', '3': '100级', '4': '110级', '5': '120级' }[k] || ('档' + k))).join('、') : '暂无';
+    $('stPhase').textContent = PHASE_TEXT[snap.phase] || snap.phase || '—';
+    $('stFloor').textContent = (snap.screenIdx != null ? `第${snap.screenIdx}屏` : '—') + ' / 门 ' + (snap.finishCount != null ? snap.finishCount : '—');
+
+    const hp = snap.hp, maxHp = snap.maxHp;
+    $('stHp').textContent = hp != null ? `${fmtNum(hp)} / ${fmtNum(maxHp)}` : '—';
+    $('stMp').textContent = snap.mp != null ? fmtNum(snap.mp) : '—';
+    $('barHp').style.width = (hp != null && maxHp ? Math.max(0, Math.min(100, hp / maxHp * 100)) : 0) + '%';
+
+    const bosses = snap.bosses || [];
+    if (bosses.length) {
+      const b = bosses[0];
+      const pct = b.maxHp ? Math.max(0, Math.min(100, b.hp / b.maxHp * 100)) : 0;
+      $('barBoss').style.width = pct + '%';
+      $('stBossName').textContent = `${b.name || '塔主'} · ${fmtNum(b.hp)} / ${fmtNum(b.maxHp)}（${pct.toFixed(1)}%）`;
+    } else {
+      $('barBoss').style.width = '0%';
+      $('stBossName').textContent = snap.exitOpen ? '塔主已击败，「出口」门已开启' : '当前无塔主目标';
+    }
+
+    const names = (ex.skillNames && ex.skillNames.length ? ex.skillNames : (snap.skillIds || [])).filter(Boolean);
+    $('stSkills').textContent = names.length ? names.join(' / ') : '—';
+  }
+
+  function renderLogs(logs) {
+    const box = $('logBox');
+    const arr = Array.isArray(logs) ? logs : [];
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.textContent = arr.length ? arr.join('\n') : '暂无日志（点击「开始自动通关」后这里会实时滚动）';
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- 事件绑定 ----------
+  function bind() {
+    ['selReward', 'selMode', 'inpMaxRooms', 'inpTries', 'inpBossTries', 'inpPlan', 'chkDowngrade',
+     'inpStartStage', 'inpMaxStages', 'inpStageTimeout', 'inpBackLimit', 'chkFallbackBack',
+     'inpAfStage', 'inpAfNum', 'inpAfTickets'].forEach(id => {
+      $(id).addEventListener('change', saveForm);
+      if ($(id).tagName === 'INPUT' && $(id).type !== 'checkbox') $(id).addEventListener('input', saveForm);
+    });
+
+    $('btnStart').addEventListener('click', async () => {
+      saveForm();
+      const moduleId = currentModule();
+      let opts = {};
+      let label = '';
+      if (moduleId === 'mainline') {
+        opts = {
+          startStage: ($('inpStartStage').value || '').trim() ? Number($('inpStartStage').value) : null,
+          maxStages: cfg.maxStages,
+          stageTimeout: cfg.stageTimeout * 1000,
+          fallbackBack: cfg.fallbackBack,
+        };
+        label = '主线自动推关（起始 ' + (($('inpStartStage').value || '').trim() || '当前进度关') + '，连刷 ' + cfg.maxStages + ' 关）';
+      } else if (moduleId === 'auto_fight_fast') {
+        opts = {
+          stageId: cfg.afStage ? Number(cfg.afStage) : null,
+          num: cfg.afNum,
+          maxTickets: cfg.afTickets,
+        };
+        label = '自动战斗快速加速（' + (cfg.afStage || '当前进度关') + ' · ' + cfg.afNum + ' 场 · 券上限 ' + cfg.afTickets + '）';
+      } else {
+        const plan = parsePlan(cfg.planStr);
+        opts = {
+          rewardId: cfg.rewardId,
+          mode: cfg.mode,
+          maxRooms: cfg.maxRooms,
+          triesPerLevel: cfg.triesPerLevel,
+          maxBossEngagements: cfg.maxBossEngagements,
+          plan: plan.length ? plan : null,
+          downgrade: cfg.downgrade,
+        };
+        label = '玲珑宝塔 ' + (plan.length ? plan.map(p => `${p.rewardId}:${p.mode}`).join(' → ') : `${cfg.rewardId}:${cfg.mode}`);
+      }
+      toast('正在向游戏发送启动指令...');
+      const res = await routeCmd('start', { moduleId, opts });
+      if (res && res.ok) {
+        toast('已启动：' + label, 'ok');
+      } else {
+        toast('启动失败：' + ((res && res.msg) || '未知原因'), 'err');
+      }
+    });
+
+    $('btnPause').addEventListener('click', async () => {
+      const st = (botState && botState.state) || 'idle';
+      const res = await routeCmd(st === 'paused' ? 'resume' : 'pause');
+      if (res && !res.ok) toast(res.msg || '操作失败', 'err'); else toast(res && res.msg || '', 'ok');
+    });
+
+    $('btnStop').addEventListener('click', async () => {
+      const res = await routeCmd('stop');
+      toast((res && res.msg) || '已发送停止指令', res && res.ok ? 'ok' : 'err');
+    });
+
+    $('btnDaily').addEventListener('click', async () => {
+      saveForm();
+      toast('正在零消耗领取今日免费奖励并生成清单...');
+      const res = await routeCmd('start', { moduleId: 'daily_tasks', opts: { useWantedTicket: false } });
+      if (res && res.ok) toast('已启动：一键完成日常（零消耗领奖 + 清单）', 'ok');
+      else toast('启动失败：' + ((res && res.msg) || '未知原因'), 'err');
+    });
+
+    $('btnOpenPanel').addEventListener('click', async () => {
+      const res = await routeCmd('openPanel');
+      toast((res && (res.msg || (res.ok ? '已请求打开面板' : ''))) || '已发送', res && res.ok ? 'ok' : 'err');
+    });
+
+    $('btnBig').addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'OPEN_BIG_PANEL' });
+    });
+
+    $('btnClearLog').addEventListener('click', () => {
+      chrome.storage.local.set({ botLogs: [] }).then(() => renderLogs([]));
+    });
+
+    document.querySelectorAll('input[name="dungeon"]').forEach(r => {
+      r.addEventListener('change', () => {
+        document.querySelectorAll('.dungeon').forEach(d => d.classList.toggle('active', d.querySelector('input').checked));
+        syncModuleCards();
+      });
+    });
+  }
+
+  // ---------- 初始化 ----------
+  async function init() {
+    bind();
+    const store = await chrome.storage.local.get(['llConfig', 'botStatus', 'botLogs', 'botState', 'botAutoResume']);
+    if (store.llConfig) { cfg = { ...DEFAULT_CFG, ...store.llConfig }; applyForm(cfg); }
+    if (store.botState) botState = store.botState;
+    renderState();
+    if (store.botStatus) renderStatus(store.botStatus);
+    renderLogs(store.botLogs || []);
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (changes.botStatus) renderStatus(changes.botStatus.newValue);
+      if (changes.botLogs) renderLogs(changes.botLogs.newValue);
+      if (changes.botState) { botState = changes.botState.newValue || { state: 'idle' }; renderState(); }
+    });
+
+    // 主动探测一次游戏连接 + 请求一次最新状态
+    routeCmd('discover').then(r => {
+      if (r && r.ok && r.frames && r.frames.length) {
+        $('connPill').textContent = '游戏已连接';
+        $('connPill').className = 'pill pill-ok';
+        routeCmd('status').then(res => { if (res && res.ts) renderStatus(res); }).catch(() => {});
+      }
+    }).catch(() => {});
+
+    if (document.body.classList.contains('big')) {
+      setInterval(() => { routeCmd('status').then(res => { if (res && res.ts) renderStatus(res); }).catch(() => {}); }, 2000);
+    }
+  }
+
+  init();
+})();

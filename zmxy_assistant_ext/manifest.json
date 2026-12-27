@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "造梦无双 · 副本速通控制台",
+  "version": "0.3.2",
+  "description": "《造梦无双》纯规则自动化助手（零 AI、后台运行）：玲珑宝塔、主线自动推关、自动战斗快速加速、零消耗一键日常领奖与清单。默认不购买次数、不消耗充值货币。",
+  "permissions": ["storage", "tabs", "scripting"],
+  "host_permissions": ["*://*.4399.com/*", "*://*.3304399.net/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "造梦无双 · 副本速通控制台"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://client-zmxyol.3304399.net/*"],
+      "js": ["bridge.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["inject/bot_bundle.js"],
+      "matches": ["*://client-zmxyol.3304399.net/*"]
+    }
+  ]
+}

@@ -1,0 +1,704 @@
+// 从实战脚本 linglong_v2.mjs 原样抽取玲珑宝塔引擎，打包成浏览器插件主世界脚本
+// 用法：node build_ext.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const SRC = fs.readFileSync(path.join(DIR, 'linglong_v2.mjs'), 'utf8');
+const VERSION = '0.3.2';
+
+// 1. 抽取 SKILL_PRIORITY 常量块
+const skStart = SRC.indexOf('const SKILL_PRIORITY = [');
+const skEnd = SRC.indexOf('class GameSession');
+if (skStart < 0 || skEnd < 0) throw new Error('SKILL_PRIORITY block not found');
+const skillPriorityCode = SRC.slice(skStart, skEnd);
+
+// 2. 抽取 INJECT_AGENT ~ autoRun 结束（不含 Node 入口 main）
+const bodyStart = SRC.indexOf('const INJECT_AGENT = ');
+const mainStart = SRC.indexOf('async function main()');
+if (bodyStart < 0 || mainStart < 0) throw new Error('engine block not found');
+let engineCode = SRC.slice(bodyStart, mainStart);
+// 剔除依赖 Node child_process 的原 recoverSession（后面用页内重载自愈替代）
+const recStart = engineCode.indexOf('// 卡死自愈');
+const recEnd = engineCode.indexOf('async function isCityScene');
+if (recStart < 0 || recEnd < 0 || recEnd <= recStart) throw new Error('recoverSession anchors not found');
+engineCode = engineCode.slice(0, recStart) + engineCode.slice(recEnd);
+if (engineCode.includes('node:child_process') || engineCode.includes('execFile')) throw new Error('recoverSession strip failed');
+
+const header = `/* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
+(function () {
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === ${JSON.stringify(VERSION)}) return;
+  const PORT = 'EXT直连';
+  const rawSleep = ms => new Promise(r => setTimeout(r, ms));
+  const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
+
+  function emit(evt, data) {
+    try { window.postMessage({ __zmExtEvt: evt, data }, '*'); } catch (e) {}
+  }
+
+  function log(...a) {
+    const msg = a.map(x => (typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })())).join(' ');
+    const line = '[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + msg;
+    try { console.log('[ZM-LL]', msg); } catch (e) {}
+    emit('log', { line });
+  }
+
+  function stopMicro() {
+    try { if (window.__LL_BOT__ && window.__LL_BOT__.timer) { clearInterval(window.__LL_BOT__.timer); window.__LL_BOT__.timer = null; } } catch (e) {}
+    try { if (window.__LL_BOT__) window.__LL_BOT__.stopped = true; } catch (e) {}
+  }
+
+  async function sleep(ms) {
+    const end = Date.now() + Math.max(0, Number(ms) || 0);
+    do {
+      if (window.__ZM_STOP_REQ__) { stopMicro(); throw new Error('__ZM_USER_STOP__'); }
+      if (window.__ZM_PAUSED__) {
+        stateInfo.paused = true;
+        stopMicro();
+        await rawSleep(300);
+        continue;
+      }
+      stateInfo.paused = false;
+      await rawSleep(Math.min(250, Math.max(0, end - Date.now())));
+    } while (Date.now() < end || window.__ZM_PAUSED__);
+  }
+
+  const localG = {
+    ev: (expr) => {
+      try { return Promise.resolve(new Function('return (' + expr + '\\n);')()); }
+      catch (e) { return Promise.reject(e); }
+    },
+    close: () => {},
+  };
+  class GameSession { static async connect() { return localG; } }
+
+  // 页内重载自愈：保存自动续跑意图后重载当前游戏 iframe（外层 4399 页不动）
+  async function recoverSession(H, reason) {
+    log('[自愈恢复] 原因：' + reason + '，重载游戏 iframe，重载后由插件自动续跑...');
+    emit('auto_resume_save', {});
+    emit('state', { state: 'reloading', reason });
+    await rawSleep(400);
+    try { window.location.reload(); } catch (e) {}
+    await rawSleep(15000);
+    throw new Error('reload_timeout_fallback');
+  }
+`;
+
+const footer = `
+  // 模块注册表（后续主线、日常、其他副本按同一接口接入：{ ready, name, hint, run(opts) }）
+  // 任务目录参考 gitee 开源项目 zmws(creating-unparalleled-dreams) 的日常清单，实现走本游戏原生 netHandler/dataApi（更稳、无需截图识别）
+  // ===== 主线自动推关（直接进本真打；打不过自动退上一关） =====
+  function mlChapters() {
+    try {
+      const chs = dataApi.chapter.all();
+      const arr = Array.isArray(chs) ? chs : Object.values(chs || {});
+      return arr.filter(c => (c.stageId || []).length > 0).sort((a, b) => a.id - b.id);
+    } catch (e) { return []; }
+  }
+  function mlNeighbor(id, dir) {
+    const chs = mlChapters();
+    for (let ci = 0; ci < chs.length; ci++) {
+      const ids = chs[ci].stageId || [];
+      const i = ids.indexOf(id);
+      if (i >= 0) {
+        if (dir < 0 && i > 0) return ids[i - 1];
+        if (dir < 0 && i === 0 && ci > 0) { const p = chs[ci - 1].stageId; return p[p.length - 1]; }
+        if (dir > 0 && i < ids.length - 1) return ids[i + 1];
+        if (dir > 0 && i === ids.length - 1 && ci < chs.length - 1) return chs[ci + 1].stageId[0];
+        return null;
+      }
+    }
+    return null;
+  }
+  function mlPrev(id) { return mlNeighbor(id, -1); }
+  function mlNext(id) { return mlNeighbor(id, 1); }
+  function mlName(id) { try { const s = dataApi.stage.findById(id); return s ? (s.id + ' ' + s.name) : String(id); } catch (e) { return String(id); } }
+
+  const ML_FIND_FS = '(function(){if(window.__ZM_FS__&&cc.isValid(window.__ZM_FS__))return window.__ZM_FS__;var s=cc.director.getRunningScene();var fs=null;var f=function(n){if(!n||fs)return;if(n.name==="fightScene")for(var j=0;j<(n._components||[]).length;j++){var c=n._components[j];if(c&&c.mKeyDownObjg)fs=c;} (n.children||[]).forEach(f);};f(s);if(fs)window.__ZM_FS__=fs;return fs;})()';
+
+  async function mlWaitFight(timeoutMs) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (timeoutMs || 15000)) {
+      const ok = await localG.ev('(function(){var fs=' + ML_FIND_FS + ';return !!(fs&&fs.mGameLogic&&fs.mCtrlPlayers&&fs.mCtrlPlayers[0]);})()').catch(() => false);
+      if (ok) { await sleep(600); return true; }
+      await sleep(600);
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+    }
+    return false;
+  }
+
+  async function mlClickAllDialogOk() {
+    // 优先直调 GyDialogComponent.click_btn_ok()：官方确认+关闭UI（战力/活力提示），避免合成 touch 事件被 cc.Button 坐标校验丢弃
+    return await localG.ev('(function(){var s=cc.director.getRunningScene();var clicked=false;var f=function(n){if(n.name==="GyDialog"&&n.active){var comp=n.getComponent("GyDialogComponent");if(comp&&typeof comp.click_btn_ok==="function"){try{comp.click_btn_ok();clicked=true;return;}catch(e){}}var b=null;var w=function(c){if(!b&&c.name==="btn_ok"&&c.active)b=c;(c.children||[]).forEach(w);};w(n);if(b){var e=new cc.Event.EventTouch([],false);b.emit("touchstart",e);b.emit("touchend",e);clicked=true;}}(n.children||[]).forEach(f);};f(s);return clicked;})()').catch(() => false);
+  }
+
+  async function mlEnterStage(stageId) {
+    await localG.ev('MUtil.enterCopy(' + stageId + ', { stageId: ' + stageId + ', showError: true })').catch(() => {});
+    const t0 = Date.now();
+    while (Date.now() - t0 < 5000) {
+      if (await mlClickAllDialogOk()) { await sleep(400); continue; }
+      if (await mlWaitFight(900)) return true;
+      await sleep(300);
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+    }
+    // 兜底：跳过确认框直接进本（DialogToggleRecord 已记录或弹窗被挡时）
+    await localG.ev('try{MUtil.enterLevelBefore(' + stageId + ', { stageId: ' + stageId + ' })}catch(e){}').catch(() => {});
+    return mlWaitFight(8000);
+  }
+
+  async function mlFightStage(stageId, timeoutMs) {
+    const t0 = Date.now();
+    let lastAlive = -1, sameSince = 0, lastJump = 0;
+    while (Date.now() - t0 < (timeoutMs || 240000)) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      const st = await localG.ev('(function(){var fs=' + ML_FIND_FS + ';if(!fs||!fs.mGameLogic||!fs.mCtrlPlayers||!fs.mCtrlPlayers[0])return null;var gl=fs.mGameLogic,ml=gl.mMapLogic,p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;if(fs.mPauseUpdate)fs.mPauseUpdate=false;var exit=null;try{var gs=ml.mOpendGateWays||[];for(var i=0;i<gs.length;i++){if(gs[i]&&gs[i].name==="出口"){exit=gs[i];break;}}}catch(e){}var alive=0;try{var ms=gl.mMonsterList||[];for(var j=0;j<ms.length;j++){if(!(ms[j].isDead&&ms[j].isDead()))alive++;}}catch(e){}return {exit:!!exit,alive:alive,hp:(p.mData&&p.mData.hp)||0,mp:(p.mData&&p.mData.mp)||0};})()').catch(() => null);
+      if (!st) { await sleep(900); continue; }
+      if (st.exit) {
+        await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var gl=fs.mGameLogic,ml=gl.mMapLogic,p=fs.mCtrlPlayers[0];var gs=ml.mOpendGateWays||[];var exit=null;for(var i=0;i<gs.length;i++){if(gs[i]&&gs[i].name==="出口"){exit=gs[i];break;}}if(exit){try{p.setPositionForce(exit.x,exit.y);}catch(e){}try{if(ml.dealCollisionGateWay)ml.dealCollisionGateWay(exit,p);}catch(e){}}return 1;})()').catch(() => {});
+        await sleep(1200);
+        continue;
+      }
+      const now = Date.now();
+      const moving = await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;try{p.setDirect(1,0);if(mc.thumbRightStart)mc.thumbRightStart();mc.mRightGo=true;mc.mLeftGo=false;if(mc.thumbAtk)mc.thumbAtk();if(mc.thumbSkill&&p.mData&&p.mData.skillIds&&p.mData.skillIds[1])mc.thumbSkill(1,true);}catch(e){}return 1;})()').catch(() => 0);
+      if (st.alive > 0) {
+        if (st.alive === lastAlive) sameSince++; else { lastAlive = st.alive; sameSince = 0; }
+        if (sameSince >= 6 && now - lastJump > 2500) {
+          lastJump = now;
+          await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;if(mc.jump)mc.jump();return 1;})()').catch(() => {});
+        }
+      }
+      await sleep(750);
+    }
+    return false;
+  }
+
+  // 只认「可见」的主城按钮（active 链 + visible 全通过），避免战斗结算/隐藏 UI 造成假阳性
+  async function mlIsCityUI() {
+    return await localG.ev('(function(){var s=cc.director.getRunningScene();if(!s)return false;var isVis=function(n){while(n&&n!==s){if(!n.active||n.visible===false)return false;n=n.getParent();}return true;};var b=window.__ZM_CITY_BTN__;if(b&&cc.isValid(b)&&isVis(b))return true;var ok=false;var f=function(n){if(ok)return;if(n.name==="btn_stageChallenge"&&isVis(n)){ok=true;window.__ZM_CITY_BTN__=n;}(n.children||[]).forEach(f);};f(s);return ok;})()').catch(() => false);
+  }
+  async function mlClickVisibleBtns(names) {
+    return await localG.ev('(function(){var s=cc.director.getRunningScene();if(!s)return 0;var want=' + JSON.stringify(names) + ';var isVis=function(n){while(n&&n!==s){if(!n.active||n.visible===false)return false;n=n.getParent();}return true;};var n=0;var f=function(x){if(want.indexOf(x.name)>=0&&isVis(x)){var e=new cc.Event.EventTouch([],false);x.emit("touchstart",e);x.emit("touchend",e);n++;} (x.children||[]).forEach(f);};f(s);return n;})()').catch(() => 0);
+  }
+  async function mlWaitCityUI(timeoutMs) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < (timeoutMs || 8000)) {
+      if (await mlIsCityUI()) return true;
+      await sleep(700);
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+    }
+    log('[主线回城] 等待主城 UI 超时，实际 ' + Math.round((Date.now() - t0) / 1000) + 's / 设定 ' + Math.round((timeoutMs || 8000) / 1000) + 's');
+    return false;
+  }
+
+  async function mlSettleBack() {
+    return await localG.ev('(function(){var s=cc.director.getRunningScene();var done=0;var f=function(n){if(n.name==="BattleSettle"&&n.active){for(var i=0;i<(n._components||[]).length;i++){var c=n._components[i];if(c&&typeof c.back==="function"&&typeof c.close==="function"){try{c.back();done++;}catch(e){}}}}(n.children||[]).forEach(f);};f(s);return done;})()').catch(() => 0);
+  }
+
+  async function mlBackToCity() {
+    // 0) 解除窗口失焦冻结，否则战斗/结算场景里的网络请求与渲染不推进
+    await localG.ev('(function(){var fs=' + ML_FIND_FS + ';if(fs&&fs.mPauseUpdate)fs.mPauseUpdate=false;return 1;})()').catch(() => {});
+    if (await mlIsCityUI()) return true;
+
+    // 0a) 停在选服/开始页（刚重载或掉线重连）时点 btn_start 进游戏，而不是当成战斗失败去退关
+    const startClicked = await mlClickVisibleBtns(['btn_start']);
+    if (startClicked) {
+      log('[主线回城] 检测到开始页，点击 btn_start 进入游戏');
+      if (await mlWaitCityUI(12000)) return true;
+    }
+
+    // 0b) 若仍在加载（socket 未连上/无战斗场景），耐心等主城 UI，不做破坏性操作
+    const inBattleOrSettle = await localG.ev('(function(){var s=cc.director.getRunningScene();var b=false;var f=function(n){if(n.name==="BattleSettle"&&n.active)b=true;(n.children||[]).forEach(f);};f(s);return !!(window.Is_In_Battle||b||' + ML_FIND_FS + ');})()').catch(() => false);
+    if (!inBattleOrSettle) {
+      if (await mlWaitCityUI(12000)) return true;
+    }
+
+    // 1) 战斗结算面板：直调 BattleSettle.back()，走官方 event_exit_stage → MUtil.backToMap()
+    //    必须走官方事件，否则服务端仍认为玩家在副本内，下一关 createSinglePlayerCopy 会无响应
+    const settled = await mlSettleBack();
+    log('[主线回城] BattleSettle.back 调用数=' + settled);
+    if (settled) {
+      if (await mlWaitCityUI(5000)) { log('[主线回城] 结算退关成功'); return true; }
+    }
+
+    // 2) 无结算面板时主动发官方 event_exit_stage（清服务端副本状态），再回主城并补开 townSceneUI
+    log('[主线回城] 发送 event_exit_stage + backToMap + townSceneUI');
+    await localG.ev('(function(){try{gameHandler.emit("event_exit_stage",function(){try{MUtil.backToMap();}catch(e){}});}catch(e){}try{window.Is_In_Battle=false;}catch(e){}try{ModuleManager.set_canOpenModule(!0);MUtil.enterScene(Area.town0,null,null,!0);}catch(e){}try{AppFacade.send(NotificationConst.CMD_OPEN_MODULE,ResourceConfig.townSceneUI);}catch(e){}return 1;})()').catch(() => {});
+    if (await mlWaitCityUI(8000)) { log('[主线回城] event_exit_stage 退关成功'); return true; }
+
+    // 5) 最后兜底：重载游戏 iframe 重建连接与场景（由 bridge 自动续跑；单次运行最多自愈 1 次防止循环）
+    window.__ZM_ML_RELOADS__ = (window.__ZM_ML_RELOADS__ || 0) + 1;
+    if (window.__ZM_ML_RELOADS__ > 1) { log('[主线回城] 已自愈过一次仍失败，停止避免死循环'); return false; }
+    log('[主线回城] 常规回城均失败，重载游戏 iframe 自愈');
+    await recoverSession(localG, 'mlBackToCity_failed');
+    return false;
+  }
+
+  async function mainlineRun(opts) {
+    const maxStages = Number(opts.maxStages) || 30;
+    const stageTimeout = Number(opts.stageTimeout) || 240000;
+    const fallbackBack = opts.fallbackBack !== false;
+    const startStage = Number(opts.startStage) || (() => { try { return ModelManager.getLastMainStage(); } catch (e) { return null; } })();
+    if (!startStage) return { ok: false, reason: '读不到主线进度关' };
+    let stage = startStage;
+    let cleared = 0, backSteps = 0;
+    log('主线自动推关启动：起始 ' + mlName(stage) + '，最多 ' + maxStages + ' 关，单关超时 ' + Math.round(stageTimeout / 1000) + 's，打不过退上一关=' + fallbackBack);
+    for (let i = 0; i < maxStages; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      if (!(await mlWaitCityUI(12000))) {
+        const ok = await mlBackToCity();
+        if (!ok) return { ok: false, reason: '回不到主城' };
+      }
+      log('▶ 第 ' + (i + 1) + ' 关：' + mlName(stage));
+      const tEnter = Date.now();
+      const entered = await mlEnterStage(stage);
+      log('[主线] 进本结果=' + entered + ' 耗时=' + Math.round((Date.now() - tEnter) / 1000) + 's');
+      if (!entered) { log('✗ 进本失败：' + mlName(stage)); if (!await mlBackToCity()) break; if (fallbackBack && backSteps < 3) { const p = mlPrev(stage); if (!p) break; stage = p; backSteps++; log('退一档改打：' + mlName(stage)); continue; } break; }
+      const tFight = Date.now();
+      const won = await mlFightStage(stage, stageTimeout);
+      log('[主线] 战斗结果=' + won + ' 耗时=' + Math.round((Date.now() - tFight) / 1000) + 's');
+      if (won) {
+        // 胜利结算面板：走官方 BattleSettle.back() 回城；若未回城再走完整退关链
+        const backDone = await mlSettleBack();
+        if (backDone) await sleep(1500);
+        if (!(await mlWaitCityUI(4000))) { if (!await mlBackToCity()) break; }
+        cleared++;
+        log('✅ 通关：' + mlName(stage) + '（累计 ' + cleared + '）');
+        const nxt = mlNext(stage);
+        if (!nxt) { log('已是最后一关，主线推图完成'); return { ok: true, cleared, stage, last: true }; }
+        stage = nxt; backSteps = 0;
+      } else {
+        log('✗ 超时未过：' + mlName(stage));
+        if (!await mlBackToCity()) break;
+        if (fallbackBack && backSteps < 3) {
+          const p = mlPrev(stage);
+          if (!p) { log('没有更前的关卡，结束'); break; }
+          stage = p; backSteps++;
+          log('退一档改打：' + mlName(stage));
+        } else { log('连续失败已达上限，结束'); break; }
+      }
+    }
+    return { ok: true, cleared, finalStage: stage };
+  }
+
+  // ===== 官方「自动」战斗协议快速加速：startAutoFight + speedUpAutoFight =====
+  // 服务端权威维护 onceDropTime / lastDropTime / dropNum / drops，客户端改时间无效；
+  // speedUpAutoFight 每次直接结算一整场（10~20 分钟），消耗 1 次 VIP 免费加速或 1 张速通券 + 5 活力。
+  function afCall(fn, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('协议响应超时')); } }, timeoutMs || 12000);
+      const done = (err, res) => { if (settled) return; settled = true; clearTimeout(timer); err ? reject(err) : resolve(res); };
+      try { fn(r => done(null, r), e => done(e || new Error('服务端拒绝'))); } catch (e) { done(e); }
+    });
+  }
+
+  async function autoFightFastRun(opts) {
+    const stageId = Number(opts.stageId) || (() => { try { return ModelManager.getLastMainStage(); } catch (e) { return 120301; } })();
+    const num = Math.max(1, Math.min(20, Number(opts.num) || 1));
+    const maxTickets = Math.max(0, Number(opts.maxTickets) || 0); // 默认 0：只用 VIP 免费次数，不花速通券
+    const claim = opts.claim !== false;
+    const getAf = () => afCall((ok, err) => netHandler.getAutoFightData(ok, err));
+    const setAf = af => localG.ev('try{ModelManager.setAutoFight(null,' + JSON.stringify(af) + ')}catch(e){}').catch(() => {});
+    const AF_INFO_EXPR = "(() => ({ freeTotal: ModelManager.getVipFreeTotal('saodan'), freeLimit: ModelManager.getVipFreeLimit('saodan'), ticketTime: ModelManager.getItemInBagByItemId(ItemTypeId.sweepTimeItem.id).count, ticket: ModelManager.getItemInBagByItemId(ItemTypeId.sweepItem.id).count, energy: ModelManager.getUserAllEnergyVal(), energyOpen: ModelManager.getUserEnergyIsOpen() }))()";
+    const afInfo = () => localG.ev(AF_INFO_EXPR).catch(() => null);
+    const cfg = await localG.ev('(() => { const c = ModelManager.GetStageConfigById(' + stageId + '); return c ? { id: c.id, name: c.name, autoFightTime: c.autoFightTime } : null; })()').catch(() => null);
+    log('[自动战斗] 关卡 ' + (cfg ? cfg.id + ' ' + cfg.name : stageId) + '，场次 ' + num + '，速通券上限 ' + maxTickets + '（0=仅用 VIP 免费）');
+
+    let data = await getAf();
+    let af = data && data.autoFight;
+    if (af && af.stageId && af.autoFightNum > af.dropNum) {
+      log('[自动战斗] 已有进行中的自动战斗：' + af.stageId + '，已完成 ' + af.dropNum + '/' + af.autoFightNum + '，直接续加速');
+    } else {
+      const r = await afCall((ok, err) => netHandler.startAutoFight({ stageId, autoFightNum: num }, ok, err));
+      if (!r || r.code !== 200 || !r.autoFight) return { ok: false, reason: 'startAutoFight 失败: ' + JSON.stringify(r) };
+      af = r.autoFight;
+      log('[自动战斗] 已启动，服务端单场 ' + Math.round((af.onceDropTime || 0) / 60000) + ' 分钟，共 ' + af.autoFightNum + ' 场');
+    }
+    await setAf(af);
+
+    let accelerated = 0, ticketsUsed = 0, vipFreeStart = null;
+    for (let i = 0; i < 30; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      const cur = await getAf();
+      af = cur && cur.autoFight || af;
+      await setAf(af);
+      if (!af || af.autoFightNum <= af.dropNum) break;
+      const info = await afInfo();
+      if (info && vipFreeStart == null) vipFreeStart = Math.max(0, info.freeTotal - info.freeLimit);
+      const freeLeft = info ? Math.max(0, info.freeTotal - info.freeLimit) : 0;
+      if (freeLeft <= 0 && ticketsUsed >= maxTickets) {
+        log('[自动战斗] VIP 免费次数已用完且已达速通券上限(' + maxTickets + ')，停止加速，改为领取已完成场次奖励');
+        break;
+      }
+      try {
+        const r = await afCall((ok, err) => netHandler.speedUpAutoFight(ok, err));
+        if (r.code !== 200) { log('[自动战斗] 加速结束：' + (r.error || JSON.stringify(r))); break; }
+        if (r.hasOwnProperty('sweepVipNum')) {
+          await localG.ev('try{ModelManager.setVipFreeLimit("saodan",' + Number(r.sweepVipNum) + ')}catch(e){}').catch(() => {});
+        }
+        if (freeLeft <= 0) {
+          ticketsUsed++;
+          await localG.ev('try{ModelManager.useItemById(' + (info.ticketTime > 0 ? 'ItemTypeId.sweepTimeItem.id' : 'ItemTypeId.sweepItem.id') + ',1)}catch(e){}').catch(() => {});
+        }
+        accelerated++;
+        log('[自动战斗] 第 ' + accelerated + ' 次加速成功（' + (freeLeft > 0 ? 'VIP 免费' : '速通券 x1') + '），已结算 ' + (af.dropNum + 1) + '/' + af.autoFightNum);
+        await sleep(350);
+      } catch (e) {
+        log('[自动战斗] 加速异常：' + String((e && e.message) || e));
+        break;
+      }
+    }
+    let dropsCount = 0;
+    if (claim) {
+      try {
+        const r = await afCall((ok, err) => netHandler.getAutoFightReward(null, ok, err));
+        if (r && r.autoFight) await setAf(r.autoFight);
+        if (r && r.hasOwnProperty('sweepVipNum')) await localG.ev('try{ModelManager.setVipFreeLimit("saodan",' + Number(r.sweepVipNum) + ')}catch(e){}').catch(() => {});
+        dropsCount = (r && r.drops && r.drops.items && r.drops.items.length) || 0;
+        log('[自动战斗] 已领取奖励，道具条目 ' + dropsCount + '；本次加速 ' + accelerated + ' 场，消耗速通券 ' + ticketsUsed + ' 张');
+      } catch (e) { log('[自动战斗] 领取奖励失败：' + String((e && e.message) || e)); }
+    }
+    return { ok: true, stageId, accelerated, ticketsUsed, vipFreeUsed: accelerated - ticketsUsed, dropsCount };
+  }
+
+  // ===== 每日任务一键完成 / 一键领取（全走官方协议，默认零消耗） =====
+  const DAILY_STATE_EXPR = '(function(){' +
+    'var r=dataMgr.curRecord||{},s=r.sundries||{};' +
+    'var now=new Date(ModelManager.getNowTimeBj?ModelManager.getNowTimeBj():Date.now());' +
+    'var pad=function(n){return n<10?"0"+n:""+n;};' +
+    'var ymd=""+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate());' +
+    'var act=r.active||{},cal=ModelManager.getCalendarSignIn()||{};' +
+    'var pr=(r.activity&&r.activity.promotions&&r.activity.promotions[1021])||{};' +
+    'var dow=now.getDay();if(0===dow)dow=7;' +
+    'var tiers=[];try{tiers=Object.values(dataApi.activeReward.data).map(function(x){return x.id;}).sort(function(a,b){return a-b;});}catch(e){}' +
+    'var activeTable=[];try{activeTable=Object.values(dataApi.active.data).map(function(x){return {id:x.id,name:x.name,active:x.active,type:x.type};});}catch(e){}' +
+    'var wanted=TaskManager.getWantedTasks()||[];' +
+    'return JSON.stringify({' +
+      'ymd:ymd,dow:dow,' +
+      'activeVal:ModelManager.getUserActiveVal(),' +
+      'weekReward:act.getWeekReward||[],lastReward:act.lastReward,' +
+      'rewardTiers:tiers,' +
+      'calId:cal.id||cal.activityTime||0,' +
+      'signedToday:!!(cal.day&&cal.day[ymd]),' +
+      'weekSignedToday:(pr.getRewards||[]).indexOf(dow)>=0,' +
+      'indulgenceGot:s.getIndulgenceReward===true,' +
+      'wantedCount:wanted.length,wantedLimit:TaskManager.getWantedRewardLimit(),' +
+      'wantedTicket:(ModelManager.getItemInBagByItemId(1015)||{}).count||0,' +
+      'sweepTicket:(ModelManager.getItemInBagByItemId(1005)||{}).count||0,' +
+      'sweepTimeTicket:(ModelManager.getItemInBagByItemId(1006)||{}).count||0,' +
+      'energy:(ModelManager.getUserAllEnergyVal?ModelManager.getUserAllEnergyVal():null),' +
+      'canQuickWanted:TaskManager.canQuickFinishedWanted(),' +
+      'sundries:s,' +
+      'activeTable:activeTable' +
+    '});' +
+  '})()';
+
+  async function dailyTasksRun(opts) {
+    opts = opts || {};
+    const getState = async () => {
+      try { const raw = await localG.ev(DAILY_STATE_EXPR); return raw ? JSON.parse(raw) : null; }
+      catch (e) { log('[日常] 读取状态异常：' + String(e)); return null; }
+    };
+    let st = await getState();
+    if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
+    const claimed = [];
+    log('[日常] 开始一键领取（默认零消耗）· 日期 ' + st.ymd + ' · 活跃度 ' + st.activeVal);
+
+    if (!st.signedToday) {
+      try {
+        // cid 为当月签到活动 signId（存档 cal.id，按月轮换，如 12 月=300028），不写死避免跨月失效；仅当天未签时调用，绝不走补签
+        const cid = Number(st.calId) || Number((ModelManager.getCalendarSignIn() || {}).id) || 0;
+        if (!cid) throw new Error('未取到当月签到活动 id');
+        const r = await afCall((ok, err) => netHandler.calendarSignIn(cid, ok, err));
+        claimed.push('日历签到');
+        log('[日常] 日历签到成功：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
+      } catch (e) { log('[日常] 日历签到跳过：' + String((e && e.message) || e)); }
+    } else log('[日常] 日历签到：今日已签');
+
+    if (!st.weekSignedToday) {
+      try {
+        const r = await afCall((ok, err) => netHandler.getWeekSignReward(1021, st.dow, null, ok, err));
+        claimed.push('周签到');
+        log('[日常] 周签到成功：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
+      } catch (e) { log('[日常] 周签到跳过：' + String((e && e.message) || e)); }
+    } else log('[日常] 周签到：今日已签');
+
+    for (let i = 0; i < 4; i++) {
+      st = await getState(); if (!st) break;
+      const tiers = st.rewardTiers || [];
+      let next = null;
+      for (let j = 0; j < tiers.length; j++) {
+        if (st.activeVal >= tiers[j] && (st.weekReward || []).indexOf(tiers[j]) < 0) { next = tiers[j]; break; }
+      }
+      if (next == null) break;
+      try {
+        // getActiveReward(id) 第一参数是宝箱档位 id（800/2000/4000），与 getWeekReward 已领数组对应
+        const r = await afCall((ok, err) => netHandler.getActiveReward(next, ok, err));
+        if (r && r.active) await localG.ev('try{ModelManager.setUserActive(' + JSON.stringify(r.active) + ')}catch(e){}').catch(() => {});
+        claimed.push('活跃度宝箱 ' + next);
+        log('[日常] 已领取活跃度宝箱（' + next + ' 档）：' + JSON.stringify(r && r.drops).slice(0, 240));
+        await sleep(400);
+      } catch (e) { log('[日常] 活跃度宝箱领取失败：' + String((e && e.message) || e)); break; }
+    }
+    st = await getState();
+    if (st) log('[日常] 活跃度宝箱状态：' + st.activeVal + ' / 4000，已领 ' + JSON.stringify(st.weekReward));
+
+    if (st && !st.indulgenceGot) {
+      try {
+        const r = await afCall((ok, err) => netHandler.getIndulgenceReward(ok, err));
+        claimed.push('每日免费礼包');
+        log('[日常] 每日免费礼包已领：' + JSON.stringify(r && (r.drops || r)).slice(0, 200));
+      } catch (e) { log('[日常] 每日免费礼包跳过：' + String((e && e.message) || e)); }
+    } else log('[日常] 每日免费礼包：今日已领');
+
+    // 严格零消耗：不提供任何扣道具/扣次数分支（悬赏令快捷完成后续券充足再单独立项）
+    if (st) {
+      const s = st.sundries || {};
+      log('[日常] ===== 今日日常清单（每日刷新） =====');
+      log('[日常] ① 日历签到 ' + (st.signedToday ? '已签' : '未签') + ' / 周签到 ' + (st.weekSignedToday ? '已签' : '未签') + '；每日免费礼包 ' + (st.indulgenceGot ? '已领' : '未领'));
+      log('[日常] ② 活跃度宝箱 800/2000/4000：当前 ' + st.activeVal + '，已领 ' + JSON.stringify(st.weekReward) + (st.activeVal < 4000 ? '（还差 ' + (4000 - st.activeVal) + ' 活跃度，做任一加活跃度的日常玩法即可补）' : ''));
+      log('[日常] ③ 库存：悬赏令 ' + st.wantedTicket + ' 张、速通券 ' + st.sweepTicket + ' 张、限时速通券 ' + st.sweepTimeTicket + ' 张、活力 ' + st.energy + '；悬赏待做 ' + st.wantedCount + ' 个（奖励上限 ' + st.wantedLimit + '，本功能不消耗任何券）');
+      log('[日常] ④ 活跃度玩法今日存档计数：罗汉堂 ' + s.luoHanNum + '、万灵塔 ' + s.wanLingTaLimit + '、幻境 ' + s.rogueLikeLimit + '、噩梦 ' + s.nightmareLimit + '、竞技 ' + s.arenaLimit + '、斗宠 ' + s.petArenaLimit + '、玲珑宝塔剩余 ' + s.sacredTowerLimit + '、昆仑塔 ' + s.klTowerLimit + '、联盟BOSS ' + s.leagueBossLimit + '、神骑速运 ' + s.rideTransportLimit + '、七星浩劫 ' + s.starHavocLimit + '（已用/剩余口径以各玩法面板为准）');
+      log('[日常] ⑤ 活跃度任务表 ' + (st.activeTable || []).length + ' 项均为玩法型（服务端按实际游玩计次）；可联动自动模块：玲珑宝塔、主线自动推关、自动战斗快速加速');
+    }
+    log('[日常] 本次一键领取 ' + claimed.length + ' 项：' + (claimed.length ? claimed.join('、') : '无（今日可领奖励已领完或未达标）'));
+    return { ok: true, claimed, activeVal: st && st.activeVal, weekReward: st && st.weekReward };
+  }
+
+  const MODULES = {
+    daily_tasks: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '每日任务一键完成',
+      hint: '严格零消耗：只领免费奖励（日历签到、周签到、活跃度宝箱 800/2000/4000、每日免费礼包），并在日志输出今日清单与悬赏令/速通券库存；不含任何扣券/扣活力/自动进副本分支。',
+      run: async (opts) => dailyTasksRun(opts || {}),
+    },
+    auto_fight_fast: {
+      ready: true,
+      group: '副本通关',
+      name: '自动战斗快速加速',
+      hint: '走官方 startAutoFight + speedUpAutoFight：每次加速瞬间跳过一整场（10~20分钟），消耗 1 次 VIP 每日免费加速或 1 张速通券 + 5 活力。默认券上限 0（仅用免费次数）。',
+      run: async (opts) => autoFightFastRun(opts || {}),
+    },
+    linglong: {
+      ready: true,
+      group: '副本通关',
+      name: '玲珑宝塔',
+      hint: '原生接口 SacredTowerManager / MUtil.enterCopy，纯规则自动通关（已实测）。',
+      run: async (opts) => {
+        const rewardId = opts.rewardId || 3;
+        const mode = opts.mode || 1;
+        const runOpts = {
+          maxRooms: Number(opts.maxRooms) || 14,
+          level: opts.level,
+          rewardId,
+          mode,
+          plan: opts.plan && opts.plan.length ? opts.plan : null,
+          triesPerLevel: Number(opts.triesPerLevel) || 6,
+          firstTries: opts.firstTries || null,
+          maxBossEngagements: Number(opts.maxBossEngagements) || 6,
+          resumeOnly: !!opts.resumeOnly,
+          farmOnly: false,
+          bossOnly: false,
+          downgrade: opts.downgrade !== false,
+          verboseStatus: false,
+        };
+        return autoRun(runOpts);
+      },
+    },
+    // ---- 以下为已探明原生接口、待接入实现的模块（参考 zmws 开源清单） ----
+    mainline: {
+      ready: true,
+      group: '主线 / 推图',
+      name: '主线自动推关',
+      hint: '直接进本真打（约 30 秒/关），打不过自动退上一关；修复结算/退关链，活力关闭时可打但无掉落。',
+      run: async (opts) => mainlineRun(Object.assign({ maxStages: 30, stageTimeout: 240000, fallbackBack: true }, opts || {})),
+    },
+    mainline_sweep: { ready: false, group: '主线 / 推图', name: '主线扫荡', hint: '原生接口 netHandler.sweepingCopy（scene.copyHandler.sweepingCopy），需活力开启 + 速通券' },
+    pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
+    signin: { ready: false, group: '日常 / 资源', name: '每日 / 每周签到', hint: '原生接口 netHandler.calendarSignIn / getWeekSignReward，表 dataApi.calendarSign' },
+    league_donate: { ready: false, group: '日常 / 资源', name: '帮派捐献', hint: '原生接口 netHandler.leagueDonation / LeagueManager' },
+    lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '配置表 dataApi.luckyDraw' },
+    league_fishing: { ready: false, group: '日常 / 资源', name: '帮派钓鱼', hint: '配置表 dataApi.leagueFishing / leagueFishingCatch' },
+    pet_arena: { ready: false, group: 'PVP / 竞技', name: '斗宠挑战', hint: '原生接口 netHandler.getPetArenaInfo / getPetArenaEnemy / reportPetArena' },
+    arena: { ready: false, group: 'PVP / 竞技', name: '竞技场', hint: '原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy' },
+    world_boss: { ready: false, group: 'PVP / 竞技', name: '世界 BOSS', hint: '原生接口 netHandler.getWorldBossRoom / enterWorldBossRoom' },
+    wanted: { ready: false, group: '日常 / 资源', name: '悬赏任务', hint: '原生接口 netHandler.getWantedTask / acceptWantedTask / completeWantedTask' },
+    zld_baoku_merchant: { ready: false, group: '日常 / 资源', name: '镇妖塔 / 百宝库 / 神秘商人', hint: '待探查具体模块入口与原生接口' },
+  };
+  const MODULE_CATALOG = Object.keys(MODULES).map(id => ({ id, name: MODULES[id].name, group: MODULES[id].group || '其他', ready: !!MODULES[id].ready, hint: MODULES[id].hint || '' }));
+
+  let currentPromise = null;
+
+  async function getStatusSnapshot() {
+    let snap = null;
+    try { snap = await localG.ev(SNAPSHOT_EXPR); } catch (e) { snap = { error: String(e) }; }
+    let extra = {};
+    try {
+      extra = await localG.ev(\`(() => {
+        let freeLeft = null, completeLog = {}, skillNames = [], bossName = '';
+        try { freeLeft = SacredTowerManager.getSacredTowerNum(); } catch (e) {}
+        try { completeLog = SacredTowerManager.getSacredTowerData().completeLog || {}; } catch (e) {}
+        try {
+          const cc = window.cc, s = cc.director.getRunningScene();
+          let fs = null; const f = n => { if (!n || fs) return; if (n.name === 'fightScene') for (const c of (n._components || [])) if (c.mKeyDownObjg) fs = c; (n.children || []).forEach(f); }; f(s);
+          const p = fs && fs.mCtrlPlayers && fs.mCtrlPlayers[0];
+          if (p && p.mData && p.mData.skillIds) {
+            skillNames = p.mData.skillIds.map(sk => { if (!sk || !sk.id) return ''; const d = dataApi.skill.findById(sk.id); return d ? (d.name + ' Lv' + (sk.lv || 1)) : String(sk.id); });
+          }
+        } catch (e) {}
+        try {
+          const cc = window.cc, s = cc.director.getRunningScene();
+          let fs = null; const f = n => { if (!n || fs) return; if (n.name === 'fightScene') for (const c of (n._components || [])) if (c.mKeyDownObjg) fs = c; (n.children || []).forEach(f); }; f(s);
+          if (fs && fs.mGameLogic && fs.mGameLogic.mMonsterList) {
+            const b = fs.mGameLogic.mMonsterList.find(x => !(x.isDead && x.isDead()) && x.isBoss);
+            if (b && b.mConfig) bossName = String(b.mConfig.name || b.mConfig.id || '');
+          }
+        } catch (e) {}
+        return { freeLeft, completeLog, skillNames, bossName };
+      })()\`);
+    } catch (e) {}
+    const botStats = (window.__LL_BOT__ && window.__LL_BOT__.stats) ? {
+      backSteps: window.__LL_BOT__.stats.backSteps,
+      lastInstall: window.__LL_BOT__.stats.lastInstall,
+      skillCount: window.__LL_BOT__.stats.skillCount,
+      doorCount: window.__LL_BOT__.stats.doorCount,
+    } : null;
+    return {
+      ts: Date.now(),
+      engineState: stateInfo.state,
+      paused: !!stateInfo.paused,
+      ver: ${JSON.stringify(VERSION)},
+      snap, extra, botStats,
+      scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
+    };
+  }
+
+  function start(moduleId, opts) {
+    if (stateInfo.state === 'running' || stateInfo.state === 'paused') return { ok: false, msg: '脚本正在运行中，如需改配置请先停止再开始' };
+    const mod = MODULES[moduleId];
+    if (!mod) return { ok: false, msg: '未知模块：' + moduleId + '（当前可用：' + Object.keys(MODULES).filter(k => MODULES[k].ready).join('、') + '）' };
+    if (!mod.ready) return { ok: false, msg: '「' + mod.name + '」模块待接入：' + (mod.hint || '') };
+    if (!window.cc || !window.dataApi || !window.SacredTowerManager) return { ok: false, msg: '游戏尚未加载完成，请进主城后再点' };
+    window.__ZM_STOP_REQ__ = false;
+    window.__ZM_PAUSED__ = false;
+    stateInfo.state = 'running';
+    stateInfo.startedAt = Date.now();
+    stateInfo.opts = { moduleId, opts };
+    emit('auto_resume_save', { moduleId, opts });
+    emit('state', { state: 'running' });
+    log('插件引擎启动模块：' + mod.name);
+    currentPromise = mod.run(opts).then(res => {
+      stateInfo.state = 'idle';
+      stopMicro();
+      log('本次运行正常结束：' + JSON.stringify(res));
+      emit('state', { state: 'idle' });
+      emit('ended', { result: res || { passed: true } });
+      return res;
+    }).catch(err => {
+      stateInfo.state = 'idle';
+      stopMicro();
+      const msg = String((err && err.message) || err);
+      if (msg.indexOf('__ZM_USER_STOP__') >= 0) log('已按用户指令停止脚本');
+      else log('运行异常中断：' + msg);
+      emit('state', { state: 'idle' });
+      emit('ended', { stopped: msg.indexOf('__ZM_USER_STOP__') >= 0, error: msg });
+    });
+    return { ok: true, msg: '已启动' };
+  }
+
+  function stop() {
+    if (stateInfo.state !== 'running' && stateInfo.state !== 'paused') { stopMicro(); return { ok: true, msg: '当前未在运行' }; }
+    window.__ZM_STOP_REQ__ = true;
+    window.__ZM_PAUSED__ = false;
+    stateInfo.paused = false;
+    stateInfo.state = 'stopping';
+    stopMicro();
+    emit('auto_resume_clear', {});
+    return { ok: true, msg: '正在停止...' };
+  }
+
+  function pause() {
+    if (stateInfo.state !== 'running') return { ok: false, msg: '当前不在运行中' };
+    window.__ZM_PAUSED__ = true;
+    stateInfo.paused = true;
+    stateInfo.state = 'paused';
+    stopMicro();
+    log('用户暂停脚本');
+    return { ok: true, msg: '已暂停' };
+  }
+
+  function resume() {
+    if (stateInfo.state !== 'paused') return { ok: false, msg: '当前不在暂停状态' };
+    window.__ZM_PAUSED__ = false;
+    stateInfo.paused = false;
+    stateInfo.state = 'running';
+    ensureAgent(localG).catch(() => {});
+    log('继续运行');
+    return { ok: true, msg: '继续运行' };
+  }
+
+  function openTowerPanel() {
+    try {
+      const cc = window.cc, s = cc.director.getRunningScene();
+      const isVis = n => { while (n && n !== s) { if (!n.active || n.visible === false) return false; n = n.getParent(); } return true; };
+      let stageBtn = null, stagePanelOpen = false, tog = null;
+      const w = n => {
+        if (n.name === 'btn_stageChallenge' && isVis(n)) stageBtn = n;
+        if (n.name === 'StageChallenge' && isVis(n)) stagePanelOpen = true;
+        if (n.name === 'toggleSacredTower' && n.active) tog = n;
+        (n.children || []).forEach(w);
+      };
+      w(s);
+      if (!stagePanelOpen && stageBtn) { const e = new cc.Event.EventTouch([], false); stageBtn.emit('touchstart', e); stageBtn.emit('touchend', e); }
+      setTimeout(() => {
+        try {
+          const t2 = (() => { let r = null; const f = n => { if (!r && n.name === 'toggleSacredTower' && n.active) r = n; (n.children || []).forEach(f); }; f(cc.director.getRunningScene()); return r; })();
+          if (t2) { const tg = t2.getComponent(cc.Toggle); if (tg && !tg.isChecked) { const e2 = new cc.Event.EventTouch([], false); t2.emit('touchstart', e2); t2.emit('touchend', e2); } }
+        } catch (e) {}
+      }, 1500);
+      return { ok: true, msg: '已请求打开玲珑宝塔面板' };
+    } catch (e) { return { ok: false, msg: String(e) }; }
+  }
+
+  window.addEventListener('message', e => {
+    const d = e.data;
+    if (!d || !d.__zmExtCmd) return;
+    const cid = d.cid;
+    let res = null;
+    try {
+      if (d.action === 'start') res = start(d.moduleId || 'linglong', d.opts || {});
+      else if (d.action === 'stop') res = stop();
+      else if (d.action === 'pause') res = pause();
+      else if (d.action === 'resume') res = resume();
+      else if (d.action === 'status') { getStatusSnapshot().then(st => window.postMessage({ __zmExtCmdResp: cid, result: st }, '*')); return; }
+      else if (d.action === 'openPanel') res = openTowerPanel();
+      else res = { ok: false, msg: '未知指令 ' + d.action };
+    } catch (err) { res = { ok: false, msg: String(err) }; }
+    window.postMessage({ __zmExtCmdResp: cid, result: res }, '*');
+  });
+
+  // 定时推送状态（运行中 1.5s，空闲 4s），即使脚本在 sleep 中也能看到实时血量
+  setInterval(() => {
+    if (stateInfo.state !== 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
+  }, 1500);
+  setInterval(() => {
+    if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
+  }, 4000);
+
+  window.__ZM_ENGINE__ = { version: ${JSON.stringify(VERSION)}, start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: ${JSON.stringify(VERSION)} });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + ${JSON.stringify(VERSION)});
+})();
+`;
+
+const fullCode = header + '\n' + skillPriorityCode + '\n' + engineCode + '\n' + footer;
+// 语法编译校验（不执行）
+new vm.Script(fullCode, { filename: 'bot_bundle.js' });
+
+const outPath = path.join(DIR, 'zmxy_assistant_ext', 'inject', 'bot_bundle.js');
+fs.mkdirSync(path.dirname(outPath), { recursive: true });
+fs.writeFileSync(outPath, fullCode, 'utf8');
+console.log(`BUILD_OK -> ${outPath} (${Buffer.byteLength(fullCode, 'utf8')} bytes), engine lines: ${engineCode.split('\n').length}`);

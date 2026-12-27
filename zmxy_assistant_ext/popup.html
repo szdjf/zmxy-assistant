@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>造梦无双 · 副本速通控制台</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">速</div>
+        <div>
+          <div class="title">造梦无双 · 副本速通控制台</div>
+          <div class="subtitle">纯规则引擎 · 运行时零 AI 调用 · 不消耗充值货币</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <span id="connPill" class="pill pill-off">未连接游戏</span>
+        <span id="statePill" class="pill pill-idle">未运行</span>
+        <button id="btnBig" class="ghost tiny" title="在新标签页打开大面板">大面板</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="col col-left">
+        <div class="card">
+          <div class="card-title">选择副本 / 任务</div>
+          <div class="dungeon-list">
+            <div class="d-group">副本通关</div>
+            <label class="dungeon active" title="奖励档位 / 挑战模式 / 刷房数等可在下方设置">
+              <input type="radio" name="dungeon" value="linglong" checked />
+              <span class="d-name">玲珑宝塔</span>
+              <span class="badge badge-ok">已支持 · 自动通关</span>
+            </label>
+            <div class="d-group">主线 / 推图</div>
+            <label class="dungeon" title="直接进本真打（约30秒/关），打不过自动退上一关；活力关闭时可打但无掉落">
+              <input type="radio" name="dungeon" value="mainline" />
+              <span class="d-name">主线自动推关</span>
+              <span class="badge badge-ok">已支持 · 自动通关</span>
+            </label>
+            <label class="dungeon" title="走官方 startAutoFight + speedUpAutoFight 瞬间跳过单场10~20分钟；默认仅用VIP免费加速，绝不自动花速通券">
+              <input type="radio" name="dungeon" value="auto_fight_fast" />
+              <span class="d-name">自动战斗快速加速</span>
+              <span class="badge badge-ok">已支持 · 协议加速</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.sweepingCopy（scene.copyHandler.sweepingCopy），需活力开启 + 速通券">
+              <input type="radio" name="dungeon" value="mainline_sweep" disabled />
+              <span class="d-name">主线扫荡</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <div class="d-group">日常 / 资源</div>
+            <label class="dungeon disabled" title="原生接口 PetTowerModelManager / dataApi.petTower">
+              <input type="radio" name="dungeon" value="pet_tower" disabled />
+              <span class="d-name">万灵塔</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.calendarSignIn / getWeekSignReward">
+              <input type="radio" name="dungeon" value="signin" disabled />
+              <span class="d-name">每日 / 每周签到</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.leagueDonation / LeagueManager">
+              <input type="radio" name="dungeon" value="league_donate" disabled />
+              <span class="d-name">帮派捐献</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="配置表 dataApi.luckyDraw">
+              <input type="radio" name="dungeon" value="lucky_draw" disabled />
+              <span class="d-name">幸运抽奖</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="配置表 dataApi.leagueFishing / leagueFishingCatch">
+              <input type="radio" name="dungeon" value="league_fishing" disabled />
+              <span class="d-name">帮派钓鱼</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.getWantedTask / acceptWantedTask / completeWantedTask">
+              <input type="radio" name="dungeon" value="wanted" disabled />
+              <span class="d-name">悬赏任务</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="待探查具体模块入口与原生接口">
+              <input type="radio" name="dungeon" value="zld_baoku_merchant" disabled />
+              <span class="d-name">镇妖塔 / 百宝库 / 神秘商人</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <div class="d-group">PVP / 竞技</div>
+            <label class="dungeon disabled" title="原生接口 netHandler.getPetArenaInfo / getPetArenaEnemy / reportPetArena">
+              <input type="radio" name="dungeon" value="pet_arena" disabled />
+              <span class="d-name">斗宠挑战</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy">
+              <input type="radio" name="dungeon" value="arena" disabled />
+              <span class="d-name">竞技场</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+            <label class="dungeon disabled" title="原生接口 netHandler.getWorldBossRoom / enterWorldBossRoom">
+              <input type="radio" name="dungeon" value="world_boss" disabled />
+              <span class="d-name">世界 BOSS</span>
+              <span class="badge badge-soon">待接入</span>
+            </label>
+          </div>
+          <div class="hint">任务目录参考开源项目 zmws 的日常清单，实现全部走本游戏原生接口（非截图坐标点击）。</div>
+        </div>
+
+        <div class="card" id="cardLinglong">
+          <div class="card-title">玲珑宝塔设置</div>
+          <div class="form-grid">
+            <label>奖励档位
+              <select id="selReward">
+                <option value="1">80级挑战奖励</option>
+                <option value="2">90级挑战奖励</option>
+                <option value="3" selected>100级挑战奖励</option>
+                <option value="4">110级挑战奖励</option>
+                <option value="5">120级挑战奖励</option>
+              </select>
+            </label>
+            <label>挑战模式（塔主）
+              <select id="selMode">
+                <option value="1" selected>模式一 · 龙须虎</option>
+                <option value="2">模式二 · 龙须虎</option>
+                <option value="3">模式三 · 力之鬼</option>
+                <option value="4">模式四 · 雷震子</option>
+                <option value="5">模式五 · 土行孙</option>
+              </select>
+            </label>
+            <label>刷房数（攒技能书）
+              <input id="inpMaxRooms" type="number" min="4" max="16" value="14" />
+            </label>
+            <label>每档尝试次数
+              <input id="inpTries" type="number" min="1" max="12" value="6" />
+            </label>
+            <label>塔主重接上限
+              <input id="inpBossTries" type="number" min="1" max="12" value="6" />
+            </label>
+            <label>降级 / 多档计划
+              <input id="inpPlan" type="text" placeholder="3:1,3:2" value="3:1" />
+            </label>
+          </div>
+          <div class="hint">计划格式 <code>奖励档:模式</code>，逗号分隔依次尝试（<code>3:1</code> = 100级奖励档 · 模式一龙须虎）。</div>
+          <label class="check"><input id="chkDowngrade" type="checkbox" checked /> 都未通关时自动降奖励档重试（不勾选则只按计划/当前档位）</label>
+        </div>
+
+        <div class="card" id="cardMainline" style="display:none">
+          <div class="card-title">主线自动推关设置</div>
+          <div class="form-grid">
+            <label>起始关卡（留空 = 当前进度关）
+              <input id="inpStartStage" type="number" min="10101" placeholder="自动取当前进度" />
+            </label>
+            <label>连刷关数上限
+              <input id="inpMaxStages" type="number" min="1" max="200" value="30" />
+            </label>
+            <label>单关超时（秒）
+              <input id="inpStageTimeout" type="number" min="60" max="900" value="240" />
+            </label>
+            <label>连续失败退关上限
+              <input id="inpBackLimit" type="number" min="0" max="10" value="3" />
+            </label>
+          </div>
+          <div class="hint">打不过自动退一档改打上一关（跨章回退到上一章末关）；活力系统关闭时只能真打、无掉落，开启活力后官方扫荡/自动战斗才可用。</div>
+          <label class="check"><input id="chkFallbackBack" type="checkbox" checked /> 打不过自动退上一关（不勾选则失败即停）</label>
+        </div>
+
+        <div class="card" id="cardAutoFight" style="display:none">
+          <div class="card-title">自动战斗快速加速设置</div>
+          <div class="form-grid">
+            <label>关卡 ID（留空 = 当前进度关）
+              <input id="inpAfStage" type="number" min="10101" placeholder="自动取当前进度" />
+            </label>
+            <label>加速场次（1~20）
+              <input id="inpAfNum" type="number" min="1" max="20" value="1" />
+            </label>
+            <label>最多允许消耗速通券（0=仅VIP免费）
+              <input id="inpAfTickets" type="number" min="0" max="28" value="0" />
+            </label>
+          </div>
+          <div class="hint">10~20 分钟/场由服务端权威计时，无法免券跳过；本模块走官方 <code>speedUpAutoFight</code> 每次立即结算一整场，消耗 1 次 VIP 免费加速（每日 2 次）或 1 张速通券 + 5 活力。券上限默认 0，保证不擅自花券。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">控制</div>
+          <div class="btn-row">
+            <button id="btnStart" class="primary">▶ 开始自动通关</button>
+            <button id="btnPause" class="warn" disabled>⏸ 暂停</button>
+            <button id="btnStop" class="danger" disabled>■ 停止</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnDaily" class="primary wide">✓ 一键完成日常（零消耗领奖 + 今日清单）</button>
+          </div>
+          <div class="hint">只做免费领奖（日历签到、周签到、活跃度宝箱、每日免费礼包）并打印今日清单；不动悬赏令/速通券/活力，也不自动进副本。</div>
+          <div class="btn-row">
+            <button id="btnOpenPanel" class="ghost wide">打开玲珑宝塔面板（不扣次数）</button>
+          </div>
+          <div id="toast" class="toast"></div>
+        </div>
+      </section>
+
+      <section class="col col-right">
+        <div class="card status-card">
+          <div class="card-title">实时状态</div>
+          <div class="stat-grid">
+            <div class="stat"><span>本周剩余次数</span><b id="stFreeLeft">—</b></div>
+            <div class="stat"><span>服务端已通关奖励档</span><b id="stComplete">—</b></div>
+            <div class="stat"><span>当前阶段</span><b id="stPhase">—</b></div>
+            <div class="stat"><span>所在屏 / 已完成门</span><b id="stFloor">—</b></div>
+            <div class="stat"><span>玩家血量</span><b id="stHp">—</b></div>
+            <div class="stat"><span>玩家蓝量</span><b id="stMp">—</b></div>
+          </div>
+          <div class="bar-row"><div class="bar-label">玩家 HP</div><div class="bar"><i id="barHp" class="fill hp"></i></div></div>
+          <div class="bar-row"><div class="bar-label">BOSS HP</div><div class="bar"><i id="barBoss" class="fill boss"></i></div></div>
+          <div id="stBossName" class="boss-name">当前无塔主目标</div>
+          <div class="skills"><span class="muted">技能槽：</span><span id="stSkills">—</span></div>
+        </div>
+
+        <div class="card log-card">
+          <div class="card-title-row">
+            <div class="card-title">运行日志</div>
+            <button id="btnClearLog" class="ghost tiny">清空</button>
+          </div>
+          <pre id="logBox" class="log-box">等待日志...</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

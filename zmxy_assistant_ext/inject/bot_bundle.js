@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.3.2") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.0") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -2246,6 +2246,8 @@ async function autoRun(opts) {
       'signedToday:!!(cal.day&&cal.day[ymd]),' +
       'weekSignedToday:(pr.getRewards||[]).indexOf(dow)>=0,' +
       'indulgenceGot:s.getIndulgenceReward===true,' +
+      'godPlatGot:!!(r.newGodPlat&&r.newGodPlat.dayReward),' +
+      'hasGodPlat:!!r.newGodPlat,' +
       'wantedCount:wanted.length,wantedLimit:TaskManager.getWantedRewardLimit(),' +
       'wantedTicket:(ModelManager.getItemInBagByItemId(1015)||{}).count||0,' +
       'sweepTicket:(ModelManager.getItemInBagByItemId(1005)||{}).count||0,' +
@@ -2315,11 +2317,29 @@ async function autoRun(opts) {
       } catch (e) { log('[日常] 每日免费礼包跳过：' + String((e && e.message) || e)); }
     } else log('[日常] 每日免费礼包：今日已领');
 
+    // 诸神平台每日免费礼（官方 CallGodPanel2.click_btnReceive，零成本纯发奖）
+    if (st && st.hasGodPlat && !st.godPlatGot) {
+      try {
+        const r = await afCall((ok, err) => netHandler.getCallGodFreeReward({ okCb: ok, failCb: err }), 12000);
+        try { if (r && r.drops) ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
+        try { if (r && r.hasOwnProperty('dayReward')) CallGodManager.setHasReceiveFreeReward(r.dayReward); } catch (e) {}
+        claimed.push('诸神平台每日免费礼');
+        log('[日常] 诸神平台每日免费礼已领：' + JSON.stringify(r && r.drops).slice(0, 200));
+      } catch (e) { log('[日常] 诸神平台免费礼跳过：' + String((e && e.message) || e)); }
+    } else if (st && st.hasGodPlat) log('[日常] 诸神平台每日免费礼：今日已领');
+
+    // 邮件附件一键领取（官方 FriendPanel.click_btnGetAllPro，只领未取附件邮件，不删邮件）
+    try {
+      const mr = await claimAllMails();
+      if (mr && mr.claimedCount > 0) claimed.push('邮件附件 ' + mr.claimedCount + ' 封');
+    } catch (e) { log('[日常] 邮件附件领取跳过：' + String((e && e.message) || e)); }
+
+    st = await getState();
     // 严格零消耗：不提供任何扣道具/扣次数分支（悬赏令快捷完成后续券充足再单独立项）
     if (st) {
       const s = st.sundries || {};
       log('[日常] ===== 今日日常清单（每日刷新） =====');
-      log('[日常] ① 日历签到 ' + (st.signedToday ? '已签' : '未签') + ' / 周签到 ' + (st.weekSignedToday ? '已签' : '未签') + '；每日免费礼包 ' + (st.indulgenceGot ? '已领' : '未领'));
+      log('[日常] ① 日历签到 ' + (st.signedToday ? '已签' : '未签') + ' / 周签到 ' + (st.weekSignedToday ? '已签' : '未签') + '；每日免费礼包 ' + (st.indulgenceGot ? '已领' : '未领') + '；诸神免费礼 ' + (st.godPlatGot ? '已领' : (st.hasGodPlat ? '未领' : '未开启')));
       log('[日常] ② 活跃度宝箱 800/2000/4000：当前 ' + st.activeVal + '，已领 ' + JSON.stringify(st.weekReward) + (st.activeVal < 4000 ? '（还差 ' + (4000 - st.activeVal) + ' 活跃度，做任一加活跃度的日常玩法即可补）' : ''));
       log('[日常] ③ 库存：悬赏令 ' + st.wantedTicket + ' 张、速通券 ' + st.sweepTicket + ' 张、限时速通券 ' + st.sweepTimeTicket + ' 张、活力 ' + st.energy + '；悬赏待做 ' + st.wantedCount + ' 个（奖励上限 ' + st.wantedLimit + '，本功能不消耗任何券）');
       log('[日常] ④ 活跃度玩法今日存档计数：罗汉堂 ' + s.luoHanNum + '、万灵塔 ' + s.wanLingTaLimit + '、幻境 ' + s.rogueLikeLimit + '、噩梦 ' + s.nightmareLimit + '、竞技 ' + s.arenaLimit + '、斗宠 ' + s.petArenaLimit + '、玲珑宝塔剩余 ' + s.sacredTowerLimit + '、昆仑塔 ' + s.klTowerLimit + '、联盟BOSS ' + s.leagueBossLimit + '、神骑速运 ' + s.rideTransportLimit + '、七星浩劫 ' + s.starHavocLimit + '（已用/剩余口径以各玩法面板为准）');
@@ -2329,12 +2349,145 @@ async function autoRun(opts) {
     return { ok: true, claimed, activeVal: st && st.activeVal, weekReward: st && st.weekReward };
   }
 
+  // ===== 邮件附件一键领取（零消耗，只领附件，不删除邮件） =====
+  async function claimAllMails() {
+    const idsRaw = await localG.ev('JSON.stringify((MailManager.getMail()||[]).filter(function(m){return m.mailContent&&m.mailContent.article&&!m.mailContent.article.hasFetch;}).map(function(m){return m.mailId;}))').catch(() => '[]');
+    let list = []; try { list = JSON.parse(idsRaw || '[]'); } catch (e) {}
+    if (!list.length) { log('[邮件] 当前没有未领取附件的邮件'); return { ok: true, claimedCount: 0, mailIds: [] }; }
+    const r = await afCall((ok) => netHandler.fetchMails(list, function (res) {
+      try { if (res && res.drops) ModelManager.giveItem(res.drops, { show: false }); } catch (e) {}
+      ok(res);
+    }), 15000);
+    if (r && r.error) { log('[邮件] 领取返回提示：' + r.error); return { ok: false, reason: String(r.error), claimedCount: 0 }; }
+    const fetched = (r && r.ids) || list;
+    await localG.ev('(function(ids){try{for(var i=0;i<ids.length;i++){var m=MailManager.getMailById(ids[i]);if(m&&m.mailContent&&m.mailContent.article)m.mailContent.article.hasFetch=true;}}catch(e){}return 1;})(' + JSON.stringify(fetched) + ')').catch(() => {});
+    const items = (r && r.drops && (r.drops.items || r.drops)) || [];
+    log('[邮件] 已一键领取 ' + fetched.length + ' 封邮件附件，道具条目 ' + (Array.isArray(items) ? items.length : '若干'));
+    return { ok: true, claimedCount: fetched.length, mailIds: fetched };
+  }
+
+  // ===== 联盟灵魂捐献（仅灵魂档 id=1，硬编码锁死，绝不动元宝/点券档） =====
+  async function leagueDonateRun(opts) {
+    opts = opts || {};
+    const wantTimes = Math.max(1, Math.min(5, Number(opts.maxTimes) || 1));
+    let leagueId = 0, frozen = false;
+    try { leagueId = Number(LeagueManager.getUserLeagueId()) || 0; } catch (e) {}
+    if (!leagueId) return { ok: false, reason: '未加入联盟，无法捐献' };
+    try { frozen = !!LeagueManager.getIsFreeze(); } catch (e) {}
+    if (frozen) return { ok: false, reason: '联盟处于冻结状态，无法捐献' };
+    const COST_ITEM = 3, COST_NUM = 1000; // 固定灵魂档 id=1，1000 灵魂/次
+    log('[捐献] 开始联盟灵魂捐献（仅 id=1 灵魂档，' + COST_NUM + ' 灵魂/次），本次最多 ' + wantTimes + ' 次（绝不碰元宝/点券档）');
+    let doneCount = 0;
+    for (let i = 0; i < wantTimes; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      let rem = 0, spirit = 0;
+      try { rem = Number(LeagueManager.getDonationNumById(1)) || 0; spirit = (ModelManager.getItemInBagByItemId(COST_ITEM) || { count: 0 }).count || 0; } catch (e) {}
+      if (rem < 1) { log('[捐献] 今日灵魂捐献剩余次数为 0，停止'); break; }
+      if (spirit < COST_NUM) { log('[捐献] 灵魂不足 ' + COST_NUM + '，停止'); break; }
+      try {
+        const r = await afCall((ok) => netHandler.leagueDonation(1, function (res) {
+          try { if (res && res.league) LeagueManager.updateLeagueInfoData(res.league); } catch (e) {}
+          try { ModelManager.useItemById(COST_ITEM, COST_NUM); } catch (e) {}
+          try { LeagueManager.setDonationNumById(1, Math.max(0, (Number(LeagueManager.getDonationNumById(1)) || 1) - 1)); } catch (e) {}
+          try { if (res && res.totalLeagueContribute !== undefined) LeagueManager.setUserLeagueContribute(res.totalLeagueContribute); } catch (e) {}
+          ok(res);
+        }), 12000);
+        doneCount++;
+        let remNow = 0; try { remNow = LeagueManager.getDonationNumById(1); } catch (e) {}
+        log('[捐献] 第 ' + doneCount + ' 次灵魂捐献成功，今日灵魂档剩余 ' + remNow + ' 次');
+      } catch (e) { log('[捐献] 捐献中断：' + String((e && e.message) || e)); break; }
+      await sleep(600);
+    }
+    log('[捐献] 本次完成 ' + doneCount + ' 次灵魂捐献，消耗灵魂 ' + (doneCount * COST_NUM));
+    return { ok: true, donated: doneCount, spiritUsed: doneCount * COST_NUM };
+  }
+
+  // ===== 关卡速通 / 协议扫荡（官方 sweepingCopy，VIP 免费优先，券上限硬约束） =====
+  async function mainlineSweepRun(opts) {
+    opts = opts || {};
+    let stageId = Number(opts.stageId) || 0;
+    if (!stageId) {
+      try { stageId = Number(ModelManager.getLastMainStage()) || 0; } catch (e) {}
+      for (let k = 0; k < 6 && stageId && !ModelManager.getCopyCompleteByStageId(stageId); k++) {
+        let p = null; try { p = mlPrev(stageId); } catch (e) {}
+        if (!p || p === stageId) { stageId = 0; break; }
+        stageId = p;
+      }
+    }
+    if (!stageId) return { ok: false, reason: '未指定关卡且未找到当前主线关卡' };
+    const times = Math.max(1, Math.min(100, Number(opts.times) || 1));
+    const maxTickets = Math.max(0, Number(opts.maxTickets) || 0); // 默认 0：只用 VIP 免费速通，不花券
+    const cfg = await localG.ev('(() => { const c = ModelManager.GetStageConfigById(' + stageId + '); return c ? { id: c.id, name: c.name, type: c.type, sweepPowerOpen: c.sweepPowerOpen } : null; })()').catch(() => null);
+    if (!cfg || !cfg.sweepPowerOpen) return { ok: false, reason: '关卡 ' + stageId + ' 未配置速通（sweepPowerOpen 为空）' };
+    const completed = await localG.ev('!!ModelManager.getCopyCompleteByStageId(' + stageId + ')').catch(() => false);
+    if (!completed) return { ok: false, reason: '关卡 ' + stageId + '（' + cfg.name + '）尚未通关，不能速通' };
+    if (!(await localG.ev('!!ModelManager.getUserEnergyIsOpen()').catch(() => false))) return { ok: false, reason: '活力未开启，速通无法获得掉落，已取消（可在游戏内开启活力后再试）' };
+    // 官方速通资格预检（战力/不死条件等）
+    const can = await localG.ev('(function(){try{return !!MUtil.canSaodanByStageId(' + stageId + ');}catch(e){return false;}})()').catch(() => false);
+    if (!can) return { ok: false, reason: '不满足关卡 ' + stageId + ' 速通条件（战力/通关星级不足，详见游戏内提示）' };
+
+    const ticketCost = Number(cfg.sweepPowerOpen[1]) || 1;
+    const timeItemId = await localG.ev('ItemTypeId.sweepTimeItem.id').catch(() => 1006);
+    const ticketItemId = await localG.ev('ItemTypeId.sweepItem.id').catch(() => 1005);
+    let sweepId = stageId; if (sweepId === 60501) sweepId = 6050103; else if (sweepId === 12050102) sweepId = 120501;
+
+    log('[速通] 目标 ' + cfg.id + ' ' + cfg.name + '（协议 stageId=' + sweepId + '），计划 ' + times + ' 次，单次券耗 ' + ticketCost + '，本次券预算上限 ' + maxTickets + ' 张');
+    let success = 0, ticketsUsed = 0, vipUsed = 0, itemsTotal = 0, lastEnergyDelta = 0;
+    for (let i = 0; i < times; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      const info = await localG.ev('(() => ({ vipTotal: ModelManager.getVipFreeTotal("saodan"), vipUsed: ModelManager.getVipFreeLimit("saodan"), tTime: (ModelManager.getItemInBagByItemId(' + timeItemId + ')||{count:0}).count||0, tNormal: (ModelManager.getItemInBagByItemId(' + ticketItemId + ')||{count:0}).count||0, energy: ModelManager.getUserAllEnergyVal() }))()').catch(() => null);
+      if (!info) { log('[速通] 读取本地状态失败，停止'); break; }
+      const vipFreeLeft = Math.max(0, (info.vipTotal || 0) - (info.vipUsed || 0));
+      const useVip = vipFreeLeft > 0;
+      if (!useVip) {
+        if (ticketsUsed + ticketCost > maxTickets) { log('[速通] 本次速通券预算已达上限（已耗 ' + ticketsUsed + ' / 上限 ' + maxTickets + ' 张），停止'); break; }
+        if ((info.tTime || 0) + (info.tNormal || 0) < ticketCost) { log('[速通] 背包速通券不足（需 ' + ticketCost + ' 张），停止'); break; }
+      }
+      try {
+        const r = await afCall((ok, err) => netHandler.sweepingCopy({ stageId: sweepId }, function (e) {
+          try { if (e.drops) ModelManager.giveItem(e.drops); } catch (err1) {}
+          try { if (e.timeEnergyVal) TimeBoatManager.updateTimeFountainLimit({ energyVal: e.timeEnergyVal }); } catch (e1) {}
+          try { if (e.energyVal !== undefined) ModelManager.setUserEnergyVal(e.energyVal); } catch (e2) {}
+          try { if (e.timeLuoHanNum) TimeBoatManager.updateTimeFountainLimit({ luoHanNum: e.timeLuoHanNum }); } catch (e3) {}
+          try { if (e.luoHanNum !== undefined) ModelManager.setLuoHanNum(e.luoHanNum); } catch (e4) {}
+          try { if (e.alchemyLimit !== undefined && ModelManager.setStageFightCout) ModelManager.setStageFightCout(StageType.alchemy, e.alchemyLimit); } catch (e5) {}
+          try { if (e.sundries) ModelManager.setSundries(e.sundries); } catch (e6) {}
+          try { if (e.timeFountain && window.TimeBoatManager) TimeBoatManager.updateTimeFountainLimit(e.timeFountain); } catch (e7) {}
+          try { if (e.copyHistory) ModelManager.updateCopyHistoryBySettle(e.copyHistory, true); } catch (e8) {}
+          try { if (e.buffInfo) ModelManager.setBuffInfoRecord(e.buffInfo); } catch (e9) {}
+          try { if (e.addBox) ModelManager.addSurpriseBoxBag(e.addBox); } catch (e10) {}
+          // 本地券扣减与官方 saoDan 保持一致（非 VIP 免费时优先限时速通券）
+          try {
+            if (!useVip) {
+              const tNow = (ModelManager.getItemInBagByItemId(timeItemId) || { count: 0 }).count || 0;
+              if (tNow >= ticketCost) ModelManager.useItemById(timeItemId, ticketCost);
+              else ModelManager.useItemById(ticketItemId, ticketCost);
+            }
+          } catch (e11) {}
+          ok(e);
+        }, err), 15000);
+        success++;
+        if (useVip) vipUsed++; else ticketsUsed += ticketCost;
+        const arr = (r && r.drops && (r.drops.items || r.drops)) || [];
+        const cnt = Array.isArray(arr) ? arr.length : 0;
+        itemsTotal += cnt;
+        const afterInfo = await localG.ev('(() => ({ tTime: (ModelManager.getItemInBagByItemId(' + timeItemId + ')||{count:0}).count||0, tNormal: (ModelManager.getItemInBagByItemId(' + ticketItemId + ')||{count:0}).count||0, energy: ModelManager.getUserAllEnergyVal() }))()').catch(() => null);
+        lastEnergyDelta = afterInfo ? afterInfo.energy - info.energy : 0;
+        const bagTickets = afterInfo ? (afterInfo.tTime + afterInfo.tNormal) : '?';
+        log('[速通] 第 ' + success + '/' + times + ' 次成功：' + (useVip ? '消耗 1 次 VIP 免费（剩余免费见 sundries）' : ('消耗速通券 ' + ticketCost + ' 张，背包剩 ' + bagTickets + ' 张')) + '，活力变化 ' + lastEnergyDelta + '，掉落道具 ' + cnt + ' 项');
+      } catch (e) { log('[速通] 服务端拒绝/异常，停止：' + String((e && (e.message || e.error)) || e)); break; }
+      await sleep(600);
+    }
+    log('[速通] 本次速通完成 ' + success + ' 次：VIP 免费 ' + vipUsed + ' 次，消耗速通券 ' + ticketsUsed + ' 张，累计道具条目 ' + itemsTotal);
+    return { ok: true, stageId, swept: success, vipUsed, ticketsUsed, itemsTotal };
+  }
+
   const MODULES = {
     daily_tasks: {
       ready: true,
       group: '日常 / 资源',
       name: '每日任务一键完成',
-      hint: '严格零消耗：只领免费奖励（日历签到、周签到、活跃度宝箱 800/2000/4000、每日免费礼包），并在日志输出今日清单与悬赏令/速通券库存；不含任何扣券/扣活力/自动进副本分支。',
+      hint: '严格零消耗：只领免费奖励（日历签到、周签到、活跃度宝箱 800/2000/4000、每日免费礼包、诸神平台每日免费礼、邮件附件），并输出今日清单与库存；无任何扣道具/扣活力分支。',
       run: async (opts) => dailyTasksRun(opts || {}),
     },
     auto_fight_fast: {
@@ -2378,11 +2531,30 @@ async function autoRun(opts) {
       hint: '直接进本真打（约 30 秒/关），打不过自动退上一关；修复结算/退关链，活力关闭时可打但无掉落。',
       run: async (opts) => mainlineRun(Object.assign({ maxStages: 30, stageTimeout: 240000, fallbackBack: true }, opts || {})),
     },
-    mainline_sweep: { ready: false, group: '主线 / 推图', name: '主线扫荡', hint: '原生接口 netHandler.sweepingCopy（scene.copyHandler.sweepingCopy），需活力开启 + 速通券' },
+    mainline_sweep: {
+      ready: true,
+      group: '主线 / 推图',
+      name: '关卡速通（协议扫荡）',
+      hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 活力开启 + 战力/星级达标，优先用 VIP 免费速通次数；券上限默认 0（免费次数耗尽即停，绝不擅自花速通券），每次还会消耗关卡活力。',
+      run: async (opts) => mainlineSweepRun(opts || {}),
+    },
     pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
-    signin: { ready: false, group: '日常 / 资源', name: '每日 / 每周签到', hint: '原生接口 netHandler.calendarSignIn / getWeekSignReward，表 dataApi.calendarSign' },
-    league_donate: { ready: false, group: '日常 / 资源', name: '帮派捐献', hint: '原生接口 netHandler.leagueDonation / LeagueManager' },
-    lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '配置表 dataApi.luckyDraw' },
+    signin: { ready: false, group: '日常 / 资源', name: '每日 / 每周签到', hint: '签到已并入控制台下方「一键完成日常」按钮（含周签、诸神免费礼、邮件附件，零消耗）' },
+    league_donate: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '联盟灵魂捐献',
+      hint: '仅灵魂档 id=1（1000 灵魂/次，得联盟贡献与经验）：硬编码只做灵魂档，绝不触碰元宝档（id=2，300 元宝/次）和点券档（id=3，500 点券/次），次数不超过今日剩余免费灵魂次数上限。需已加入联盟。',
+      run: async (opts) => leagueDonateRun(opts || {}),
+    },
+    mail_claim: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '邮件附件一键领取',
+      hint: '官方 fetchMails 一键领取全部未取附件的邮件（与「一键完成日常」中的邮件步骤相同，可单独运行）；只领附件，绝不删除邮件，零消耗。',
+      run: async () => claimAllMails(),
+    },
+    lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '对应活动 200025（幸运赐福类转盘）当前未开放；其免费抽奖次数耗尽后会转扣道具，为避免误扣未接入' },
     league_fishing: { ready: false, group: '日常 / 资源', name: '帮派钓鱼', hint: '配置表 dataApi.leagueFishing / leagueFishingCatch' },
     pet_arena: { ready: false, group: 'PVP / 竞技', name: '斗宠挑战', hint: '原生接口 netHandler.getPetArenaInfo / getPetArenaEnemy / reportPetArena' },
     arena: { ready: false, group: 'PVP / 竞技', name: '竞技场', hint: '原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy' },
@@ -2432,7 +2604,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.3.2",
+      ver: "0.4.0",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -2550,7 +2722,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.3.2", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.3.2" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.3.2");
+  window.__ZM_ENGINE__ = { version: "0.4.0", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.4.0" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.0");
 })();

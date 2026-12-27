@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('big')) document.body.classList.add('big');
 
-  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0 };
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1 };
   let cfg = { ...DEFAULT_CFG };
   let botStatus = null;
   let botState = { state: 'idle' };
@@ -37,6 +37,10 @@
       afStage: ($('inpAfStage').value || '').trim(),
       afNum: Math.max(1, Math.min(20, Number($('inpAfNum').value) || 1)),
       afTickets: Math.max(0, Number($('inpAfTickets').value) || 0),
+      sweepStage: ($('inpSweepStage').value || '').trim(),
+      sweepTimes: Math.max(1, Math.min(100, Number($('inpSweepTimes').value) || 1)),
+      sweepTickets: Math.max(0, Number($('inpSweepTickets').value) || 0),
+      donateTimes: Math.max(1, Math.min(5, Number($('inpDonateTimes').value) || 1)),
     };
   }
   function applyForm(c) {
@@ -55,6 +59,10 @@
     $('inpAfStage').value = c.afStage != null ? c.afStage : '';
     $('inpAfNum').value = c.afNum || 1;
     $('inpAfTickets').value = c.afTickets != null ? c.afTickets : 0;
+    $('inpSweepStage').value = c.sweepStage != null ? c.sweepStage : '';
+    $('inpSweepTimes').value = c.sweepTimes || 1;
+    $('inpSweepTickets').value = c.sweepTickets != null ? c.sweepTickets : 0;
+    $('inpDonateTimes').value = c.donateTimes || 1;
     syncModuleCards();
   }
   function currentModule() {
@@ -65,6 +73,8 @@
     const m = currentModule();
     $('cardMainline').style.display = (m === 'mainline') ? '' : 'none';
     $('cardAutoFight').style.display = (m === 'auto_fight_fast') ? '' : 'none';
+    $('cardSweep').style.display = (m === 'mainline_sweep') ? '' : 'none';
+    $('cardDonate').style.display = (m === 'league_donate') ? '' : 'none';
     $('cardLinglong').style.display = (m === 'linglong') ? '' : 'none';
   }
   function saveForm() {
@@ -151,7 +161,7 @@
   function bind() {
     ['selReward', 'selMode', 'inpMaxRooms', 'inpTries', 'inpBossTries', 'inpPlan', 'chkDowngrade',
      'inpStartStage', 'inpMaxStages', 'inpStageTimeout', 'inpBackLimit', 'chkFallbackBack',
-     'inpAfStage', 'inpAfNum', 'inpAfTickets'].forEach(id => {
+     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes'].forEach(id => {
       $(id).addEventListener('change', saveForm);
       if ($(id).tagName === 'INPUT' && $(id).type !== 'checkbox') $(id).addEventListener('input', saveForm);
     });
@@ -176,6 +186,15 @@
           maxTickets: cfg.afTickets,
         };
         label = '自动战斗快速加速（' + (cfg.afStage || '当前进度关') + ' · ' + cfg.afNum + ' 场 · 券上限 ' + cfg.afTickets + '）';
+      } else if (moduleId === 'mainline_sweep') {
+        opts = { stageId: cfg.sweepStage ? Number(cfg.sweepStage) : null, times: cfg.sweepTimes, maxTickets: cfg.sweepTickets };
+        label = '关卡速通（' + (cfg.sweepStage || '当前可扫进度关') + ' · ' + cfg.sweepTimes + ' 次 · 券上限 ' + cfg.sweepTickets + '）';
+      } else if (moduleId === 'league_donate') {
+        opts = { maxTimes: cfg.donateTimes };
+        label = '联盟灵魂捐献（最多 ' + cfg.donateTimes + ' 次，仅灵魂档）';
+      } else if (moduleId === 'mail_claim') {
+        opts = {};
+        label = '邮件附件一键领取';
       } else {
         const plan = parsePlan(cfg.planStr);
         opts = {

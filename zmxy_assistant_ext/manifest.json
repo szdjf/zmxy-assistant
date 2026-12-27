@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "造梦无双 · 副本速通控制台",
-  "version": "0.3.2",
-  "description": "《造梦无双》纯规则自动化助手（零 AI、后台运行）：玲珑宝塔、主线自动推关、自动战斗快速加速、零消耗一键日常领奖与清单。默认不购买次数、不消耗充值货币。",
+  "version": "0.4.0",
+  "description": "《造梦无双》纯规则自动化助手（零 AI、后台运行）：玲珑宝塔、主线推关、协议关卡速通、自动战斗快速加速、联盟灵魂捐献、零消耗一键日常（签到/宝箱/诸神/邮件）。",
   "permissions": ["storage", "tabs", "scripting"],
   "host_permissions": ["*://*.4399.com/*", "*://*.3304399.net/*"],
   "background": { "service_worker": "background.js" },

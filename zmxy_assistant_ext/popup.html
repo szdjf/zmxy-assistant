@@ -45,10 +45,10 @@
               <span class="d-name">自动战斗快速加速</span>
               <span class="badge badge-ok">已支持 · 协议加速</span>
             </label>
-            <label class="dungeon disabled" title="原生接口 netHandler.sweepingCopy（scene.copyHandler.sweepingCopy），需活力开启 + 速通券">
-              <input type="radio" name="dungeon" value="mainline_sweep" disabled />
-              <span class="d-name">主线扫荡</span>
-              <span class="badge badge-soon">待接入</span>
+            <label class="dungeon" title="官方 sweepingCopy 协议秒结算（不进副本）；需已通关+活力开启；VIP 免费优先，速通券上限默认 0">
+              <input type="radio" name="dungeon" value="mainline_sweep" />
+              <span class="d-name">关卡速通（扫荡）</span>
+              <span class="badge badge-ok">已支持 · 协议秒结</span>
             </label>
             <div class="d-group">日常 / 资源</div>
             <label class="dungeon disabled" title="原生接口 PetTowerModelManager / dataApi.petTower">
@@ -56,20 +56,25 @@
               <span class="d-name">万灵塔</span>
               <span class="badge badge-soon">待接入</span>
             </label>
-            <label class="dungeon disabled" title="原生接口 netHandler.calendarSignIn / getWeekSignReward">
+            <label class="dungeon disabled" title="签到已并入下方「一键完成日常」按钮，点该按钮即可零消耗签到领奖">
               <input type="radio" name="dungeon" value="signin" disabled />
               <span class="d-name">每日 / 每周签到</span>
-              <span class="badge badge-soon">待接入</span>
+              <span class="badge badge-ok">见下方一键日常</span>
             </label>
-            <label class="dungeon disabled" title="原生接口 netHandler.leagueDonation / LeagueManager">
-              <input type="radio" name="dungeon" value="league_donate" disabled />
-              <span class="d-name">帮派捐献</span>
-              <span class="badge badge-soon">待接入</span>
+            <label class="dungeon" title="仅灵魂档（1000 灵魂/次），硬编码绝不碰元宝/点券捐献档">
+              <input type="radio" name="dungeon" value="league_donate" />
+              <span class="d-name">联盟灵魂捐献</span>
+              <span class="badge badge-ok">已支持 · 仅灵魂</span>
             </label>
-            <label class="dungeon disabled" title="配置表 dataApi.luckyDraw">
+            <label class="dungeon" title="官方 fetchMails 一键领取未取附件邮件，零消耗、不删邮件">
+              <input type="radio" name="dungeon" value="mail_claim" />
+              <span class="d-name">邮件附件一键领取</span>
+              <span class="badge badge-ok">已支持 · 零消耗</span>
+            </label>
+            <label class="dungeon disabled" title="对应活动 200025 当前未开放，且免费次数耗尽后转扣道具，未接入">
               <input type="radio" name="dungeon" value="lucky_draw" disabled />
-              <span class="d-name">幸运抽奖</span>
-              <span class="badge badge-soon">待接入</span>
+              <span class="d-name">幸运抽奖（活动未开放）</span>
+              <span class="badge badge-soon">未接入</span>
             </label>
             <label class="dungeon disabled" title="配置表 dataApi.leagueFishing / leagueFishingCatch">
               <input type="radio" name="dungeon" value="league_fishing" disabled />
@@ -164,6 +169,32 @@
           <label class="check"><input id="chkFallbackBack" type="checkbox" checked /> 打不过自动退上一关（不勾选则失败即停）</label>
         </div>
 
+        <div class="card" id="cardSweep" style="display:none">
+          <div class="card-title">关卡速通（协议扫荡）设置</div>
+          <div class="form-grid">
+            <label>关卡 ID（留空 = 当前可扫进度关）
+              <input id="inpSweepStage" type="number" min="10101" placeholder="如 120301" />
+            </label>
+            <label>速通次数（1~100）
+              <input id="inpSweepTimes" type="number" min="1" max="100" value="1" />
+            </label>
+            <label>最多允许消耗速通券（0=仅VIP免费）
+              <input id="inpSweepTickets" type="number" min="0" max="100" value="0" />
+            </label>
+          </div>
+          <div class="hint">直接走 <code>sweepingCopy</code> 协议秒结算、不进副本。需该关<strong>已通关</strong>且战力/星级达标、<strong>活力开启</strong>。优先扣 VIP 免费速通次数，用完后才扣限时速通券/速通券（单次需 <code>sweepPowerOpen[1]</code> 张）；券预算默认 0，超预算立即停。每次速通同时消耗关卡活力。</div>
+        </div>
+
+        <div class="card" id="cardDonate" style="display:none">
+          <div class="card-title">联盟灵魂捐献设置</div>
+          <div class="form-grid">
+            <label>本次最多捐献次数（1~5）
+              <input id="inpDonateTimes" type="number" min="1" max="5" value="1" />
+            </label>
+          </div>
+          <div class="hint">只捐灵魂档（<strong>1000 灵魂/次</strong>，得联盟经验与贡献），实际次数不会超过游戏内今日剩余灵魂捐献次数。<strong>代码写死只走 id=1</strong>，绝不触碰 300 元宝档与 500 点券档。需已加入联盟。</div>
+        </div>
+
         <div class="card" id="cardAutoFight" style="display:none">
           <div class="card-title">自动战斗快速加速设置</div>
           <div class="form-grid">
@@ -190,7 +221,7 @@
           <div class="btn-row">
             <button id="btnDaily" class="primary wide">✓ 一键完成日常（零消耗领奖 + 今日清单）</button>
           </div>
-          <div class="hint">只做免费领奖（日历签到、周签到、活跃度宝箱、每日免费礼包）并打印今日清单；不动悬赏令/速通券/活力，也不自动进副本。</div>
+          <div class="hint">只做免费领奖（日历/周签到、活跃度宝箱、每日免费礼包、诸神免费礼、邮件附件）并打印今日清单与券库存；不动悬赏令/速通券/活力，也不自动进副本。</div>
           <div class="btn-row">
             <button id="btnOpenPanel" class="ghost wide">打开玲珑宝塔面板（不扣次数）</button>
           </div>

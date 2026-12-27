@@ -244,6 +244,16 @@
             <button id="btnDaily" class="primary wide">✓ 一键完成日常（零消耗领奖 + 今日清单）</button>
           </div>
           <div class="hint">只做免费领奖（日历/周签到、活跃度宝箱、每日免费礼包、诸神免费礼、邮件附件）并打印今日清单与券库存；不动悬赏令/速通券/活力，也不自动进副本。</div>
+          <div class="btn-row" style="margin-top:8px">
+            <button id="btnDailyRoutine" class="primary wide" title="依次跑：零消耗领奖 → 斗宠 → 仙位竞技 → [可选]速通补活跃 → 收尾再领宝箱">★ 每日一条龙（斗宠 + 仙位 + 领奖，协议优先）</button>
+          </div>
+          <label class="check"><input id="chkRoutineSweep" type="checkbox" /> 活跃不足 4000 时允许花速通券速通补满（<strong>默认关</strong>，不开绝不碰券）</label>
+          <div class="form-grid" style="margin-top:4px">
+            <label>速通补活跃最多用券（张）
+              <input id="inpRoutineTickets" type="number" min="0" max="20" value="4" />
+            </label>
+          </div>
+          <label class="check"><input id="chkRoutineDonate" type="checkbox" /> 顺带做联盟灵魂捐献（1000 灵魂/次 +1 活跃，默认关）</label>
           <div class="btn-row">
             <button id="btnOpenPanel" class="ghost wide">打开玲珑宝塔面板（不扣次数）</button>
           </div>

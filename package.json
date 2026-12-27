@@ -1,6 +1,6 @@
 {
   "name": "zmxy-assistant",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "description": "《造梦无双》网页版浏览器扩展助手：玲珑宝塔 / 主线自动推关 / 自动战斗快速加速 / 零消耗一键日常（Manifest V3，纯本地规则）",
   "private": false,
   "scripts": {

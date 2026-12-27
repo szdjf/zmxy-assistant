@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.3") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.0") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -2783,7 +2783,89 @@ async function autoRun(opts) {
     return summary;
   }
 
+  // ===== 每日一条龙（协议优先串联：零消耗领奖 → 斗宠 → 仙位 → [可选]灵魂捐献/速通补活跃 → 收尾领奖） =====
+  async function dailyRoutineRun(opts) {
+    opts = opts || {};
+    const activeOf = () => { try { return Number(ModelManager.getUserActiveVal()) || 0; } catch (e) { return 0; } };
+    const weekRewardOf = () => { try { return ModelManager.getUserActiveWeekReward() || []; } catch (e) { return []; } };
+    const activeBefore = activeOf();
+    log('[一条龙] ===== 开始每日一条龙（协议优先）· 当前活跃度 ' + activeBefore + ' =====');
+    const summary = { ok: true, activeBefore };
+
+    // 1) 零消耗免费领奖
+    log('[一条龙] ① 零消耗免费领奖（签到/宝箱/礼包/诸神/邮件）');
+    try { summary.step1Daily = await dailyTasksRun({}); } catch (e) { log('[一条龙] ① 异常（已跳过继续）：' + String((e && e.message) || e)); }
+    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+
+    // 2) 斗宠快速推演打满剩余奖励次数
+    let paRem = 0; try { paRem = PetManager.getArenaLimit(); } catch (e) {}
+    if (paRem >= 1) {
+      log('[一条龙] ② 斗宠快速推演（剩余奖励次数 ' + paRem + '）');
+      try { summary.step2PetArena = await petArenaRun({ times: Number(opts.paTimes) || 0, claimReward: opts.paGrade !== false }); }
+      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ② 斗宠异常（已跳过继续）：' + String((e && e.message) || e)); }
+    } else log('[一条龙] ② 斗宠今日奖励次数已用完，自动跳过');
+    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+
+    // 3) 仙位竞技快速推演打满剩余奖励次数
+    let arRem = 0; try { arRem = ArenaManager.getArenaLimit(); } catch (e) {}
+    if (arRem >= 1) {
+      log('[一条龙] ③ 仙位竞技快速推演（剩余奖励次数 ' + arRem + '）');
+      try { summary.step3Arena = await arenaRun({ times: Number(opts.arTimes) || 0, claimReward: opts.arGrade !== false }); }
+      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ③ 仙位竞技异常（已跳过继续）：' + String((e && e.message) || e)); }
+    } else log('[一条龙] ③ 仙位竞技今日奖励次数已用完，自动跳过');
+    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+
+    // 4) 可选：联盟灵魂捐献（默认关，每次固定 1000 灵魂）
+    if (opts.donate === true) {
+      log('[一条龙] ④ 联盟灵魂捐献（可选已开启，1000 灵魂/次）');
+      try { summary.step4Donate = await leagueDonateRun({ maxTimes: Number(opts.donateTimes) || 1 }); }
+      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ④ 捐献异常（已跳过继续）：' + String((e && e.message) || e)); }
+    } else log('[一条龙] ④ 联盟灵魂捐献未勾选，跳过');
+
+    // 5) 可选：活跃度不足 4000 时速通补活跃（默认预算 0 绝不执行，硬上限保护）
+    const sweepBudget = Math.max(0, Number(opts.sweepMaxTickets) || 0);
+    let curActive = activeOf();
+    if (sweepBudget > 0 && curActive < 4000 && weekRewardOf().indexOf(4000) < 0) {
+      const sweepStage = Number(opts.sweepStageId) || 999020101; // 默认罗汉堂·伏虎堂（1 券/次，活跃+15）
+      log('[一条龙] ⑤ 速通补活跃已开启：当前 ' + curActive + ' / 4000（差 ' + (4000 - curActive) + '），本次最多允许消耗速通券 ' + sweepBudget + ' 张');
+      let usedTotal = 0, sweptTotal = 0;
+      for (let k = 0; k < 12; k++) {
+        if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+        curActive = activeOf();
+        if (curActive >= 4000 || weekRewardOf().indexOf(4000) >= 0) { log('[一条龙] 活跃度已达 4000，停止速通补活跃'); break; }
+        const remBudget = sweepBudget - usedTotal;
+        if (remBudget < 1) { log('[一条龙] 速通券预算已用尽（共耗 ' + usedTotal + ' 张），停止补活跃'); break; }
+        try {
+          const r = await mainlineSweepRun({ stageId: sweepStage, times: 1, maxTickets: remBudget });
+          const spent = Number(r.ticketsUsed) || 0;
+          usedTotal += spent;
+          sweptTotal += Number(r.swept) || 0;
+          if (!r.swept) { log('[一条龙] 速通未执行（次数/条件不足或免费券判定），停止补活跃'); break; }
+          await sleep(1200); // 等待服务端活跃度与券库存同步
+        } catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] 速通补活跃中断：' + String((e && e.message) || e)); break; }
+      }
+      summary.step5Sweep = { swept: sweptTotal, ticketsUsed: usedTotal };
+      log('[一条龙] ⑤ 速通补活跃结束：速通 ' + sweptTotal + ' 次，消耗速通券 ' + usedTotal + ' 张（上限 ' + sweepBudget + '）');
+    } else log('[一条龙] ⑤ 速通补活跃未开启或无需补（当前活跃度 ' + curActive + '，预算 ' + sweepBudget + ' 张），跳过');
+
+    // 6) 收尾零消耗领奖（把新活跃度顶到的宝箱档位自动领走）
+    log('[一条龙] ⑥ 收尾再领一次零消耗奖励（含活跃度宝箱新达标档位）');
+    try { summary.step6FinalDaily = await dailyTasksRun({}); } catch (e) { log('[一条龙] ⑥ 收尾领奖异常：' + String((e && e.message) || e)); }
+
+    summary.activeAfter = activeOf();
+    summary.weekReward = weekRewardOf();
+    log('[一条龙] ===== 每日一条龙结束：活跃度 ' + activeBefore + ' → ' + summary.activeAfter + '，宝箱已领 ' + JSON.stringify(summary.weekReward) + ' =====');
+    return summary;
+  }
+
   const MODULES = {
+    daily_routine: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '每日一条龙（协议优先）',
+      hint: '按顺序自动执行：① 零消耗领奖 → ② 斗宠打满剩余次数 → ③ 仙位竞技打满剩余次数 → ④ [可选]联盟灵魂捐献 → ⑤ [可选]速通补活跃到 4000（券预算默认 0 即不执行） → ⑥ 收尾再领一次宝箱。已完成步骤自动秒跳过，单步失败不影响后续，全程后台不抢键鼠。',
+      run: async (opts) => dailyRoutineRun(opts || {}),
+    },
     daily_tasks: {
       ready: true,
       group: '日常 / 资源',
@@ -2836,7 +2918,7 @@ async function autoRun(opts) {
       ready: true,
       group: '主线 / 推图',
       name: '关卡速通（协议扫荡）',
-      hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 活力开启 + 战力/星级达标，优先用 VIP 免费速通次数；券上限默认 0（免费次数耗尽即停，绝不擅自花速通券），每次还会消耗关卡活力。',
+      hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 活力开启 + 战力达标。普通主线关耗活力，罗汉堂关卡（如 999020101 伏虎堂）消耗罗汉堂次数而免活力；优先用 VIP 免费速通次数，券上限默认 0（绝不擅自花速通券）。',
       run: async (opts) => mainlineSweepRun(opts || {}),
     },
     pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
@@ -2917,7 +2999,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.4.3",
+      ver: "0.5.0",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -3035,7 +3117,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.4.3", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.4.3" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.3");
+  window.__ZM_ENGINE__ = { version: "0.5.0", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.5.0" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.0");
 })();

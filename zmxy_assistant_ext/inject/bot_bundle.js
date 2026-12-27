@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.0") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.4.2") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -2482,6 +2482,161 @@ async function autoRun(opts) {
     return { ok: true, stageId, swept: success, vipUsed, ticketsUsed, itemsTotal };
   }
 
+  // ===== 斗宠自动挑战（官方 ArenaPetChallenge isCrush 快速推演路径：内存 gameLogic 推演 + gameSettle 服务端校验，不进副本） =====
+  function paRunOneFast(params) {
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = obj => { if (settled) return; settled = true; clearTimeout(timer); resolve(obj); };
+      const timer = setTimeout(() => finish({ ok: false, reason: '斗宠推演结算超时(40s)' }), 40000);
+      try {
+        MUtil.checkCopyParam(params);
+        copyHandler.enterSingleCopyNew(params, function (t) {
+          try { MUtil.checkPpppmEEE(t, params.params && params.params.ppppm); } catch (e) {}
+          try {
+            if (t && t.hasOwnProperty('info')) {
+              MUtil.quickFightAiCopy({
+                serverData: t,
+                hideEffectFn: function () { finish({ ok: false, reason: '斗宠快速推演未完成（可能被前置状态拦截）' }); },
+                settleFn: function (sres) {
+                  try {
+                    const r = sres && sres.res;
+                    if (r && r.changeArena && r.changeArena.hasOwnProperty('newScore')) PetManager.setArenaScore(r.changeArena.newScore);
+                    if (r && r.otherData && r.otherData.addBox) ModelManager.addSurpriseBoxBag(r.otherData.addBox);
+                  } catch (e) {}
+                  finish({ ok: true, ret: sres && sres.ret, res: sres && sres.res });
+                }
+              });
+            } else {
+              // 官方无 info 分支：服务端已直接结算，更新本地结算数据即可（不弹 quickSettle 结算窗）
+              const ret = t && t.params ? t.params.evaluate : 1;
+              try { ModelManager.updateSettleData(t, ret); } catch (e) {}
+              try {
+                const r = t || {};
+                if (r.changeArena && r.changeArena.hasOwnProperty('newScore')) PetManager.setArenaScore(r.changeArena.newScore);
+                if (r.otherData && r.otherData.addBox) ModelManager.addSurpriseBoxBag(r.otherData.addBox);
+              } catch (e) {}
+              finish({ ok: true, ret, res: t });
+            }
+          } catch (e) { finish({ ok: false, reason: '推演异常：' + String((e && e.message) || e) }); }
+        }, null, function (err) { finish({ ok: false, reason: String((err && (err.error || err.message)) || err || '进入斗宠副本请求失败') }); });
+      } catch (e) { finish({ ok: false, reason: String((e && e.message) || e) }); }
+    });
+  }
+
+  function paFetchEnemies() {
+    return new Promise(resolve => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; resolve(null); } }, 12000);
+      try {
+        netHandler.getPetArenaEnemy(function (r) { if (done) return; done = true; clearTimeout(t); resolve(r || null); });
+      } catch (e) { if (!done) { done = true; clearTimeout(t); resolve(null); } }
+    });
+  }
+
+  async function paClaimGradeRewards() {
+    const list = [];
+    try {
+      const claimed = PetManager.getGradingReward() || [];
+      const maxG = PetManager.getArenaMaxGrading ? Number(PetManager.getArenaMaxGrading()) || 0 : 0;
+      const ids = Object.values(dataApi.petArena.data).map(x => Number(x.id)).sort((a, b) => a - b);
+      for (const id of ids) {
+        if (maxG && id > maxG) continue;
+        if (claimed.indexOf(id) >= 0) continue;
+        const r = await new Promise(resolve => {
+          let done = false;
+          const t = setTimeout(() => { if (!done) { done = true; resolve(null); } }, 8000);
+          try { netHandler.arenaPetGetGradingReward(id, function (res) { if (done) return; done = true; clearTimeout(t); resolve(res || null); }); } catch (e) { clearTimeout(t); resolve(null); }
+        });
+        if (r && r.drops) {
+          try { ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
+          try { if (r.gradingReward) PetManager.setGradingReward(r.gradingReward); } catch (e) {}
+          list.push(id);
+          log('[斗宠] 领取段位奖励 id=' + id + ' 成功');
+          await sleep(400);
+        }
+      }
+    } catch (e) { log('[斗宠] 段位奖励检查异常：' + String(e)); }
+    return list;
+  }
+
+  async function petArenaRun(opts) {
+    opts = opts || {};
+    // times = 0 表示打满今日剩余奖励次数（默认 5/5）
+    const wantTimes = Math.max(0, Number(opts.times) || 0);
+    const maxLoop = wantTimes > 0 ? wantTimes : 20;
+    try {
+      const ct = PetManager.getArenaChallengeTeam() || [], dt = PetManager.getArenDefenceTeam() || [];
+      if (ct.length < 3 || dt.length < 3) return { ok: false, reason: '斗宠出战与防守阵容都需满 3 只灵宠（当前出战 ' + ct.length + '，防守 ' + dt.length + '）' };
+    } catch (e) { return { ok: false, reason: '读取斗宠阵容失败：' + String(e) }; }
+
+    const nowBj = new Date(typeof ModelManager.getNowTimeBj === 'function' ? ModelManager.getNowTimeBj() : Date.now());
+    if (nowBj.getDay() === 0 && nowBj.getHours() >= 23) return { ok: false, reason: '周日晚 23 点后为斗宠结算期，官方禁止挑战' };
+
+    let selfPower = 0;
+    try { for (const id of PetManager.getArenaChallengeTeam()) { const a = RidePetManager.calPetAttrById(id); if (a) selfPower += a.addPower || 0; } } catch (e) {}
+    log('[斗宠] 开始自动斗宠：我方出战阵容战力约 ' + selfPower + '，剩余奖励次数 ' + PetManager.getArenaLimit() + '，' + (wantTimes > 0 ? '本次最多 ' + wantTimes + ' 场' : '计划打满剩余奖励次数'));
+
+    let fought = 0, wins = 0, losses = 0, petMoney = 0, rateLimitRetries = 0, otherFailStreak = 0, attempts = 0;
+    while (attempts < maxLoop + 12) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      const rem = PetManager.getArenaLimit();
+      if (rem < 1) { log('[斗宠] 今日斗宠奖励次数已用完（剩余 ' + rem + '），停止'); break; }
+      if (wantTimes > 0 && fought >= wantTimes) break;
+      if (wantTimes > 0 && attempts >= wantTimes + 10) break;
+
+      attempts++;
+      const data = await paFetchEnemies();
+      const enemies = (data && data.enemy) || [];
+      if (!enemies.length) { log('[斗宠] 未获取到对手列表（可能被限频），等待 8 秒后重试'); await sleep(8000); continue; }
+      // 挑宠物总战力最低的对手（与官方 clickBtnChallenge 的 pets[m][2] 累加口径一致）
+      let bestIdx = 0, bestP = Infinity;
+      enemies.forEach((o, idx) => {
+        const p = (o.pets || []).reduce((s, pt) => s + (pt ? (Number(pt[2]) || 0) : 0), 0);
+        if (p < bestP) { bestP = p; bestIdx = idx; }
+      });
+      const params = { stageId: StageId.arenaPet.id, clearId: bestIdx, targetUid: enemies[bestIdx].uid };
+      const t0 = Date.now();
+      const r = await paRunOneFast(params);
+      if (!r.ok) {
+        const msg = String(r.reason || '');
+        if (msg.indexOf('频繁') >= 0 || msg.indexOf('timeout') >= 0 || msg.indexOf('超时') >= 0) {
+          rateLimitRetries++;
+          if (rateLimitRetries > 6) { log('[斗宠] 服务端限流持续未恢复（已退避重试 6 次），本次先停止，稍后再点可续打剩余次数'); break; }
+          log('[斗宠] 遇到限流（' + msg + '），等待 9 秒冷却后再试（第 ' + rateLimitRetries + '/6 次退避）');
+          await sleep(9000);
+          attempts--; // 限流未消耗场次，不占尝试预算
+          continue;
+        }
+        otherFailStreak++;
+        log('[斗宠] 挑战未完成：' + msg + (otherFailStreak < 3 ? '，3 秒后重试' : '，连续失败停止'));
+        if (otherFailStreak >= 3) break;
+        await sleep(3000);
+        continue;
+      }
+      otherFailStreak = 0;
+      fought++;
+      const r_drops = (r.res && r.res.drops) || null;
+      const items = (r_drops && (r_drops.items || (Array.isArray(r_drops) ? r_drops : []))) || [];
+      let gainedMoney = 0, itemCount = 0;
+      if (Array.isArray(items)) for (const it of items) { if (!it) continue; itemCount++; if (Number(it.id) === 19) gainedMoney += Number(it.num) || 0; }
+      petMoney += gainedMoney;
+      if (Number(r.ret) === 1) wins++; else losses++;
+      const ca = r.res && r.res.changeArena;
+      log('[斗宠] 第 ' + fought + ' 场：' + (Number(r.ret) === 1 ? '胜利' : '失败') + '（对手战力 ' + bestP + '），耗时 ' + (Date.now() - t0) + 'ms，斗宠币 +' + gainedMoney + '，道具 ' + itemCount + ' 项' + (ca ? '，排名 ' + (ca.rank || '-') : '') + '，剩余奖励次数 ' + PetManager.getArenaLimit());
+      // 服务端对斗宠协议有频率限制，正常间隔 3.5 秒避免触发限流
+      await sleep(3500);
+    }
+
+    let gradeClaimed = [];
+    if (opts.claimReward !== false) {
+      try { gradeClaimed = await paClaimGradeRewards(); } catch (e) {}
+    } else log('[斗宠] 已跳过段位奖励领取');
+
+    const summary = { ok: true, fought, wins, losses, petMoneyGained: petMoney, gradeRewardsClaimed: gradeClaimed, arenaLimitLeft: PetManager.getArenaLimit(), score: PetManager.getArenaScore() };
+    log('[斗宠] 本次斗宠结束：共 ' + fought + ' 场（胜 ' + wins + ' / 负 ' + losses + '），累计斗宠币 +' + petMoney + '，段位奖励新领 ' + gradeClaimed.length + ' 项，当前积分 ' + summary.score + '，剩余奖励次数 ' + summary.arenaLimitLeft);
+    return summary;
+  }
+
   const MODULES = {
     daily_tasks: {
       ready: true,
@@ -2556,7 +2711,13 @@ async function autoRun(opts) {
     },
     lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '对应活动 200025（幸运赐福类转盘）当前未开放；其免费抽奖次数耗尽后会转扣道具，为避免误扣未接入' },
     league_fishing: { ready: false, group: '日常 / 资源', name: '帮派钓鱼', hint: '配置表 dataApi.leagueFishing / leagueFishingCatch' },
-    pet_arena: { ready: false, group: 'PVP / 竞技', name: '斗宠挑战', hint: '原生接口 netHandler.getPetArenaInfo / getPetArenaEnemy / reportPetArena' },
+    pet_arena: {
+      ready: true,
+      group: 'PVP / 竞技',
+      name: '斗宠挑战（快速推演）',
+      hint: '官方 ArenaPetChallenge 快速战斗同款：自动挑最弱对手 + quickFightAiCopy 内存推演 + gameSettle 服务端校验结算，不进副本、不弹结算窗、不耗活力/速通券。单场推演不到 1 秒，但服务端有频率限制，模块自动保持约 4 秒场间隔与限流退避，打满 5 次约 25~40 秒。打完自动领取已达成的段位奖励。需出战/防守阵容满 3 只。',
+      run: async (opts) => petArenaRun(opts || {}),
+    },
     arena: { ready: false, group: 'PVP / 竞技', name: '竞技场', hint: '原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy' },
     world_boss: { ready: false, group: 'PVP / 竞技', name: '世界 BOSS', hint: '原生接口 netHandler.getWorldBossRoom / enterWorldBossRoom' },
     wanted: { ready: false, group: '日常 / 资源', name: '悬赏任务', hint: '原生接口 netHandler.getWantedTask / acceptWantedTask / completeWantedTask' },
@@ -2604,7 +2765,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.4.0",
+      ver: "0.4.2",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -2722,7 +2883,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.4.0", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.4.0" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.0");
+  window.__ZM_ENGINE__ = { version: "0.4.2", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.4.2" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.4.2");
 })();

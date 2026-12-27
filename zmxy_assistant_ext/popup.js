@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('big')) document.body.classList.add('big');
 
-  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1 };
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true };
   let cfg = { ...DEFAULT_CFG };
   let botStatus = null;
   let botState = { state: 'idle' };
@@ -41,6 +41,8 @@
       sweepTimes: Math.max(1, Math.min(100, Number($('inpSweepTimes').value) || 1)),
       sweepTickets: Math.max(0, Number($('inpSweepTickets').value) || 0),
       donateTimes: Math.max(1, Math.min(5, Number($('inpDonateTimes').value) || 1)),
+      paTimes: Math.max(0, Math.min(20, Number($('inpPaTimes').value) || 0)),
+      paGrade: $('chkPaGrade').checked,
     };
   }
   function applyForm(c) {
@@ -63,6 +65,8 @@
     $('inpSweepTimes').value = c.sweepTimes || 1;
     $('inpSweepTickets').value = c.sweepTickets != null ? c.sweepTickets : 0;
     $('inpDonateTimes').value = c.donateTimes || 1;
+    $('inpPaTimes').value = c.paTimes != null ? c.paTimes : 0;
+    $('chkPaGrade').checked = c.paGrade !== false;
     syncModuleCards();
   }
   function currentModule() {
@@ -75,6 +79,7 @@
     $('cardAutoFight').style.display = (m === 'auto_fight_fast') ? '' : 'none';
     $('cardSweep').style.display = (m === 'mainline_sweep') ? '' : 'none';
     $('cardDonate').style.display = (m === 'league_donate') ? '' : 'none';
+    $('cardPetArena').style.display = (m === 'pet_arena') ? '' : 'none';
     $('cardLinglong').style.display = (m === 'linglong') ? '' : 'none';
   }
   function saveForm() {
@@ -161,7 +166,7 @@
   function bind() {
     ['selReward', 'selMode', 'inpMaxRooms', 'inpTries', 'inpBossTries', 'inpPlan', 'chkDowngrade',
      'inpStartStage', 'inpMaxStages', 'inpStageTimeout', 'inpBackLimit', 'chkFallbackBack',
-     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes'].forEach(id => {
+     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes', 'inpPaTimes', 'chkPaGrade'].forEach(id => {
       $(id).addEventListener('change', saveForm);
       if ($(id).tagName === 'INPUT' && $(id).type !== 'checkbox') $(id).addEventListener('input', saveForm);
     });
@@ -192,6 +197,9 @@
       } else if (moduleId === 'league_donate') {
         opts = { maxTimes: cfg.donateTimes };
         label = '联盟灵魂捐献（最多 ' + cfg.donateTimes + ' 次，仅灵魂档）';
+      } else if (moduleId === 'pet_arena') {
+        opts = { times: cfg.paTimes, claimReward: cfg.paGrade };
+        label = '斗宠快速推演（' + (cfg.paTimes > 0 ? '最多 ' + cfg.paTimes + ' 场' : '打满剩余奖励次数') + (cfg.paGrade ? ' + 领段位奖励' : '') + '）';
       } else if (moduleId === 'mail_claim') {
         opts = {};
         label = '邮件附件一键领取';

@@ -92,10 +92,10 @@
               <span class="badge badge-soon">待接入</span>
             </label>
             <div class="d-group">PVP / 竞技</div>
-            <label class="dungeon disabled" title="原生接口 netHandler.getPetArenaInfo / getPetArenaEnemy / reportPetArena">
-              <input type="radio" name="dungeon" value="pet_arena" disabled />
-              <span class="d-name">斗宠挑战</span>
-              <span class="badge badge-soon">待接入</span>
+            <label class="dungeon" title="官方快速推演路径（quickFightAiCopy）：内存推演+服务端校验结算，约1秒/场，自动挑最弱对手，默认打满剩余奖励次数并领段位奖励">
+              <input type="radio" name="dungeon" value="pet_arena" />
+              <span class="d-name">斗宠挑战（快速推演）</span>
+              <span class="badge badge-ok">已支持 · 自动满5次</span>
             </label>
             <label class="dungeon disabled" title="原生接口 netHandler.getArenaInfo / arenaRefreshEnemy / arenaGetEnemy">
               <input type="radio" name="dungeon" value="arena" disabled />
@@ -167,6 +167,17 @@
           </div>
           <div class="hint">打不过自动退一档改打上一关（跨章回退到上一章末关）；活力系统关闭时只能真打、无掉落，开启活力后官方扫荡/自动战斗才可用。</div>
           <label class="check"><input id="chkFallbackBack" type="checkbox" checked /> 打不过自动退上一关（不勾选则失败即停）</label>
+        </div>
+
+        <div class="card" id="cardPetArena" style="display:none">
+          <div class="card-title">斗宠自动挑战设置</div>
+          <div class="form-grid">
+            <label>本次最多挑战次数（0=打满剩余奖励次数）
+              <input id="inpPaTimes" type="number" min="0" max="20" value="0" />
+            </label>
+          </div>
+          <label class="check"><input id="chkPaGrade" type="checkbox" checked /> 打完后自动领取已达成的斗宠段位奖励（免费奖励，服务端校验）</label>
+          <div class="hint">走游戏自带「快速战斗」的官方推演结算：<strong>不进副本、不等动画、不弹结算窗</strong>。单场推演不到 1 秒，但服务端有频率限制，模块自动保持场间隔并自动退避限流（打满 5 次约 25~40 秒）。每场挑<strong>宠物战力最低</strong>的对手，实测<strong>不耗活力、不用速通券</strong>。需出战与防守阵容都满 3 只灵宠。</div>
         </div>
 
         <div class="card" id="cardSweep" style="display:none">

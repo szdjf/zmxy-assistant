@@ -60,6 +60,11 @@
               <span class="d-name">协议直通副本（填关卡ID）</span>
               <span class="badge badge-ok">已支持 · 协议秒结</span>
             </label>
+            <label class="dungeon" title="西行幻境协议链：enter(1010) → enterRogueLikeNext 逐关 → 每关 drops 全量 catchItem（丹气/丹元直接入袋）→ 末关 md5 结算 → 退出">
+              <input type="radio" name="dungeon" value="rogue_clear" />
+              <span class="d-name">西行幻境协议通关</span>
+              <span class="badge badge-ok">已支持 · 内丹/丹元</span>
+            </label>
             <div class="d-group">日常 / 资源</div>
             <label class="dungeon" title="按勾选顺序依次执行多个日常协议模块，单项失败不中断并汇总结果">
               <input type="radio" name="dungeon" value="daily_combo" />
@@ -279,6 +284,19 @@
             </label>
           </div>
           <div class="hint">协议直通：<code>enterSingleCopyNew</code> → 按掉落表逐条 <code>catchItem</code> 拾取 → md5 签名 <code>gameSettle</code> 结算 → <code>gameExit</code> 退出，全程不进战斗。实测可用：噩梦 991201（三仙岛）、守护昆仑 999140302（玉珠峰）、兜率宫 999180201（2 层）。服务端会校验等级与前置主线，未解锁会提示失败。</div>
+        </div>
+
+        <div class="card" id="cardRogue" style="display:none">
+          <div class="card-title">西行幻境协议通关设置</div>
+          <div class="form-grid">
+            <label>大关 ID（stageId）
+              <input id="inpRogueStage" type="number" min="1" value="1010" />
+            </label>
+            <label>最多推进关卡数（1~12）
+              <input id="inpRogueMaxStages" type="number" min="1" max="12" value="5" />
+            </label>
+          </div>
+          <div class="hint">协议链：<code>enterSingleCopyNew(1010)</code> → <code>enterRogueLikeNext</code> 逐关推进 → 每关按 <code>drops</code> 全量 <code>catchItem</code> 拾取（<strong>丹气/丹元直接入丹气袋/丹元袋</strong>，局内行囊道具带不出来无需处理）→ 末关 md5 签名 <code>gameSettle</code> → <code>gameExit</code>。次数校验在拾取：<code>rogueLikeLimit=0</code> 时服务端报「次数不足」，模块检测到次数为 0 会直接跳过，绝不买次数。</div>
         </div>
 
         <div class="card" id="cardDonate" style="display:none">

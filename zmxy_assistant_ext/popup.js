@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('big')) document.body.classList.add('big');
 
-  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, routineSweep: false, routineTickets: 4, routineDonate: false, cfStage: '', cfCount: 1, cfTimeout: 120 };
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, cfStage: '', cfCount: 1, cfTimeout: 120 };
   let cfg = { ...DEFAULT_CFG };
   let botStatus = null;
   let botState = { state: 'idle' };
@@ -45,9 +45,6 @@
       paGrade: $('chkPaGrade').checked,
       arTimes: Math.max(0, Math.min(20, Number($('inpArTimes').value) || 0)),
       arGrade: $('chkArGrade').checked,
-      routineSweep: $('chkRoutineSweep').checked,
-      routineTickets: Math.max(0, Math.min(20, Number($('inpRoutineTickets').value) || 0)),
-      routineDonate: $('chkRoutineDonate').checked,
       cfStage: ($('inpCfStage').value || '').trim(),
       cfCount: Math.max(1, Math.min(20, Number($('inpCfCount').value) || 1)),
       cfTimeout: Math.max(30, Math.min(600, Number($('inpCfTimeout').value) || 120)),
@@ -77,9 +74,6 @@
     $('chkPaGrade').checked = c.paGrade !== false;
     $('inpArTimes').value = c.arTimes != null ? c.arTimes : 0;
     $('chkArGrade').checked = c.arGrade !== false;
-    $('chkRoutineSweep').checked = c.routineSweep === true;
-    $('inpRoutineTickets').value = c.routineTickets != null ? c.routineTickets : 4;
-    $('chkRoutineDonate').checked = c.routineDonate === true;
     $('inpCfStage').value = c.cfStage != null ? c.cfStage : '';
     $('inpCfCount').value = c.cfCount || 1;
     $('inpCfTimeout').value = c.cfTimeout || 120;
@@ -184,7 +178,7 @@
   function bind() {
     ['selReward', 'selMode', 'inpMaxRooms', 'inpTries', 'inpBossTries', 'inpPlan', 'chkDowngrade',
      'inpStartStage', 'inpMaxStages', 'inpStageTimeout', 'inpBackLimit', 'chkFallbackBack',
-     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes', 'inpPaTimes', 'chkPaGrade', 'inpArTimes', 'chkArGrade', 'chkRoutineSweep', 'inpRoutineTickets', 'chkRoutineDonate', 'inpCfStage', 'inpCfCount', 'inpCfTimeout'].forEach(id => {
+     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes', 'inpPaTimes', 'chkPaGrade', 'inpArTimes', 'chkArGrade', 'inpCfStage', 'inpCfCount', 'inpCfTimeout'].forEach(id => {
       $(id).addEventListener('change', saveForm);
       if ($(id).tagName === 'INPUT' && $(id).type !== 'checkbox') $(id).addEventListener('input', saveForm);
     });
@@ -227,6 +221,16 @@
       } else if (moduleId === 'mail_claim') {
         opts = {};
         label = '邮件附件一键领取';
+      } else if (moduleId === 'sign_calendar') {
+        opts = {}; label = '日历签到';
+      } else if (moduleId === 'sign_week') {
+        opts = {}; label = '周签到';
+      } else if (moduleId === 'active_box') {
+        opts = {}; label = '活跃度宝箱';
+      } else if (moduleId === 'indulgence_free') {
+        opts = {}; label = '每日免费礼包';
+      } else if (moduleId === 'god_free') {
+        opts = {}; label = '诸神平台每日免费礼';
       } else {
         const plan = parsePlan(cfg.planStr);
         opts = {
@@ -258,23 +262,6 @@
     $('btnStop').addEventListener('click', async () => {
       const res = await routeCmd('stop');
       toast((res && res.msg) || '已发送停止指令', res && res.ok ? 'ok' : 'err');
-    });
-
-    $('btnDaily').addEventListener('click', async () => {
-      saveForm();
-      toast('正在零消耗领取今日免费奖励并生成清单...');
-      const res = await routeCmd('start', { moduleId: 'daily_tasks', opts: { useWantedTicket: false } });
-      if (res && res.ok) toast('已启动：一键完成日常（零消耗领奖 + 清单）', 'ok');
-      else toast('启动失败：' + ((res && res.msg) || '未知原因'), 'err');
-    });
-
-    $('btnDailyRoutine').addEventListener('click', async () => {
-      saveForm();
-      toast('正在启动每日一条龙（后台运行，日志区实时看进度）...');
-      const opts = { sweepMaxTickets: cfg.routineSweep ? cfg.routineTickets : 0, donate: cfg.routineDonate, donateTimes: 1 };
-      const res = await routeCmd('start', { moduleId: 'daily_routine', opts });
-      if (res && res.ok) toast('已启动：每日一条龙（协议优先）', 'ok');
-      else toast('启动失败：' + ((res && res.msg) || '未知原因'), 'err');
     });
 
     $('btnOpenPanel').addEventListener('click', async () => {

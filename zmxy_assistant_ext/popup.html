@@ -61,10 +61,30 @@
               <span class="d-name">万灵塔</span>
               <span class="badge badge-soon">待接入</span>
             </label>
-            <label class="dungeon disabled" title="签到已并入下方「一键完成日常」按钮，点该按钮即可零消耗签到领奖">
-              <input type="radio" name="dungeon" value="signin" disabled />
-              <span class="d-name">每日 / 每周签到</span>
-              <span class="badge badge-ok">见下方一键日常</span>
+            <label class="dungeon" title="协议 calendarSignIn：当天未签则签当天，已签自动跳过；绝不补签、零消耗">
+              <input type="radio" name="dungeon" value="sign_calendar" />
+              <span class="d-name">日历签到</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
+            </label>
+            <label class="dungeon" title="协议 getWeekSignReward(1021, 周几)：当天未签则领当天周签到奖励，已签自动跳过；零消耗">
+              <input type="radio" name="dungeon" value="sign_week" />
+              <span class="d-name">周签到</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
+            </label>
+            <label class="dungeon" title="协议 getActiveReward：自动把已达标且未领的宝箱档位（800/2000/4000）全部领走，未达标自动跳过；零消耗">
+              <input type="radio" name="dungeon" value="active_box" />
+              <span class="d-name">活跃度宝箱</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
+            </label>
+            <label class="dungeon" title="协议 getIndulgenceReward：每日免费礼包，今日已领自动跳过；零消耗">
+              <input type="radio" name="dungeon" value="indulgence_free" />
+              <span class="d-name">每日免费礼包</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
+            </label>
+            <label class="dungeon" title="协议 getCallGodFreeReward：诸神平台每日免费礼，今日已领或未开启自动跳过；零消耗">
+              <input type="radio" name="dungeon" value="god_free" />
+              <span class="d-name">诸神平台每日免费礼</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
             </label>
             <label class="dungeon" title="仅灵魂档（1000 灵魂/次），硬编码绝不碰元宝/点券捐献档">
               <input type="radio" name="dungeon" value="league_donate" />
@@ -261,20 +281,7 @@
             <button id="btnPause" class="warn" disabled>⏸ 暂停</button>
             <button id="btnStop" class="danger" disabled>■ 停止</button>
           </div>
-          <div class="btn-row">
-            <button id="btnDaily" class="primary wide">✓ 一键完成日常（零消耗领奖 + 今日清单）</button>
-          </div>
-          <div class="hint">只做免费领奖（日历/周签到、活跃度宝箱、每日免费礼包、诸神免费礼、邮件附件）并打印今日清单与券库存；不动悬赏令/速通券/活力，也不自动进副本。</div>
-          <div class="btn-row" style="margin-top:8px">
-            <button id="btnDailyRoutine" class="primary wide" title="依次跑：零消耗领奖 → 斗宠 → 仙位竞技 → [可选]速通补活跃 → 收尾再领宝箱">★ 每日一条龙（斗宠 + 仙位 + 领奖，协议优先）</button>
-          </div>
-          <label class="check"><input id="chkRoutineSweep" type="checkbox" /> 活跃不足 4000 时允许花速通券速通补满（<strong>默认关</strong>，不开绝不碰券）</label>
-          <div class="form-grid" style="margin-top:4px">
-            <label>速通补活跃最多用券（张）
-              <input id="inpRoutineTickets" type="number" min="0" max="20" value="4" />
-            </label>
-          </div>
-          <label class="check"><input id="chkRoutineDonate" type="checkbox" /> 顺带做联盟灵魂捐献（1000 灵魂/次 +1 活跃，默认关）</label>
+          <div class="hint">日常领奖已拆成左侧列表里的独立模块（日历签到 / 周签到 / 活跃度宝箱 / 每日免费礼包 / 诸神平台每日免费礼 / 邮件附件），每个都是单独一条协议、零消耗，点选后按上方「开始」即可；斗宠、仙位竞技、联盟灵魂捐献、关卡速通也各自独立。</div>
           <div class="btn-row">
             <button id="btnOpenPanel" class="ghost wide">打开玲珑宝塔面板（不扣次数）</button>
           </div>

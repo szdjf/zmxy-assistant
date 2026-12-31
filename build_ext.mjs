@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(DIR, 'linglong_v2.mjs'), 'utf8');
-const VERSION = '0.5.7';
+const VERSION = '0.5.8';
 
 // 1. 抽取 SKILL_PRIORITY 常量块
 const skStart = SRC.indexOf('const SKILL_PRIORITY = [');
@@ -364,130 +364,134 @@ const footer = `
     return { ok: true, stageId, accelerated, ticketsUsed, vipFreeUsed: accelerated - ticketsUsed, dropsCount };
   }
 
-  // ===== 每日任务一键完成 / 一键领取（全走官方协议，默认零消耗） =====
+  // ===== 日常·各任务独立协议模块（拆开：每个任务一个独立模块，零消耗，可分别运行） =====
   const DAILY_STATE_EXPR = '(function(){' +
     'var r=dataMgr.curRecord||{},s=r.sundries||{};' +
     'var now=new Date(ModelManager.getNowTimeBj?ModelManager.getNowTimeBj():Date.now());' +
     'var pad=function(n){return n<10?"0"+n:""+n;};' +
     'var ymd=""+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate());' +
-    'var act=r.active||{},cal=ModelManager.getCalendarSignIn()||{};' +
-    'var pr=(r.activity&&r.activity.promotions&&r.activity.promotions[1021])||{};' +
     'var dow=now.getDay();if(0===dow)dow=7;' +
+    'var cal=ModelManager.getCalendarSignIn()||{};' +
+    'var pr=(r.activity&&r.activity.promotions&&r.activity.promotions[1021])||{};' +
+    'var act=r.active||{};' +
     'var tiers=[];try{tiers=Object.values(dataApi.activeReward.data).map(function(x){return x.id;}).sort(function(a,b){return a-b;});}catch(e){}' +
-    'var activeTable=[];try{activeTable=Object.values(dataApi.active.data).map(function(x){return {id:x.id,name:x.name,active:x.active,type:x.type};});}catch(e){}' +
-    'var wanted=TaskManager.getWantedTasks()||[];' +
     'return JSON.stringify({' +
       'ymd:ymd,dow:dow,' +
-      'activeVal:ModelManager.getUserActiveVal(),' +
-      'weekReward:act.getWeekReward||[],lastReward:act.lastReward,' +
-      'rewardTiers:tiers,' +
       'calId:cal.id||cal.activityTime||0,' +
       'signedToday:!!(cal.day&&cal.day[ymd]),' +
+      'weekList:pr.getRewards||[],' +
       'weekSignedToday:(pr.getRewards||[]).indexOf(dow)>=0,' +
+      'activeVal:ModelManager.getUserActiveVal(),' +
+      'weekReward:act.getWeekReward||[],' +
+      'tiers:tiers,' +
       'indulgenceGot:s.getIndulgenceReward===true,' +
-      'godPlatGot:!!(r.newGodPlat&&r.newGodPlat.dayReward),' +
       'hasGodPlat:!!r.newGodPlat,' +
-      'wantedCount:wanted.length,wantedLimit:TaskManager.getWantedRewardLimit(),' +
-      'wantedTicket:(ModelManager.getItemInBagByItemId(1015)||{}).count||0,' +
-      'sweepTicket:(ModelManager.getItemInBagByItemId(1005)||{}).count||0,' +
-      'sweepTimeTicket:(ModelManager.getItemInBagByItemId(1006)||{}).count||0,' +
-      'energy:(ModelManager.getUserAllEnergyVal?ModelManager.getUserAllEnergyVal():null),' +
-      'canQuickWanted:TaskManager.canQuickFinishedWanted(),' +
-      'sundries:s,' +
-      'activeTable:activeTable' +
+      'godPlatGot:!!(r.newGodPlat&&r.newGodPlat.dayReward)' +
     '});' +
   '})()';
 
-  async function dailyTasksRun(opts) {
-    opts = opts || {};
-    const getState = async () => {
-      try { const raw = await localG.ev(DAILY_STATE_EXPR); return raw ? JSON.parse(raw) : null; }
-      catch (e) { log('[日常] 读取状态异常：' + String(e)); return null; }
-    };
-    let st = await getState();
+  async function dailyState() {
+    try { const raw = await localG.ev(DAILY_STATE_EXPR); return raw ? JSON.parse(raw) : null; }
+    catch (e) { log('[日常] 读取状态异常：' + String(e)); return null; }
+  }
+
+  // 1) 日历签到（协议 calendarSignIn，只签当天，绝不补签）
+  async function dailySignCalendarRun() {
+    const st = await dailyState();
+    if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
+    if (st.signedToday) { log('[日历签到] 今日已签（' + st.ymd + '），无需重复'); return { ok: true, already: true }; }
+    if (!st.calId) return { ok: false, reason: '未取到当月签到活动 id' };
+    try {
+      const r = await afCall((ok, err) => netHandler.calendarSignIn(Number(st.calId), ok, err));
+      log('[日历签到] 签到成功：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
+      return { ok: true, claimed: '日历签到', drops: r && r.drops };
+    } catch (e) {
+      log('[日历签到] 失败：' + String((e && e.message) || e));
+      return { ok: false, reason: String((e && e.message) || e) };
+    }
+  }
+
+  // 2) 周签到（协议 getWeekSignReward）
+  async function dailySignWeekRun() {
+    const st = await dailyState();
+    if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
+    if (st.weekSignedToday) { log('[周签到] 今日（周' + st.dow + '）已签，无需重复'); return { ok: true, already: true }; }
+    try {
+      const r = await afCall((ok, err) => netHandler.getWeekSignReward(1021, st.dow, null, ok, err));
+      log('[周签到] 签到成功（周' + st.dow + '）：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
+      return { ok: true, claimed: '周签到', drops: r && r.drops };
+    } catch (e) {
+      log('[周签到] 失败：' + String((e && e.message) || e));
+      return { ok: false, reason: String((e && e.message) || e) };
+    }
+  }
+
+  // 3) 活跃度宝箱（协议 getActiveReward，循环领取所有已达标未领档位 800/2000/4000）
+  async function dailyActiveBoxRun() {
+    let st = await dailyState();
     if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
     const claimed = [];
-    log('[日常] 开始一键领取（默认零消耗）· 日期 ' + st.ymd + ' · 活跃度 ' + st.activeVal);
-
-    if (!st.signedToday) {
-      try {
-        // cid 为当月签到活动 signId（存档 cal.id，按月轮换，如 12 月=300028），不写死避免跨月失效；仅当天未签时调用，绝不走补签
-        const cid = Number(st.calId) || Number((ModelManager.getCalendarSignIn() || {}).id) || 0;
-        if (!cid) throw new Error('未取到当月签到活动 id');
-        const r = await afCall((ok, err) => netHandler.calendarSignIn(cid, ok, err));
-        claimed.push('日历签到');
-        log('[日常] 日历签到成功：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
-      } catch (e) { log('[日常] 日历签到跳过：' + String((e && e.message) || e)); }
-    } else log('[日常] 日历签到：今日已签');
-
-    if (!st.weekSignedToday) {
-      try {
-        const r = await afCall((ok, err) => netHandler.getWeekSignReward(1021, st.dow, null, ok, err));
-        claimed.push('周签到');
-        log('[日常] 周签到成功：' + JSON.stringify(r && (r.drops || r.info || r)).slice(0, 200));
-      } catch (e) { log('[日常] 周签到跳过：' + String((e && e.message) || e)); }
-    } else log('[日常] 周签到：今日已签');
-
     for (let i = 0; i < 4; i++) {
-      st = await getState(); if (!st) break;
-      const tiers = st.rewardTiers || [];
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      st = await dailyState(); if (!st) break;
+      const tiers = st.tiers || [];
       let next = null;
       for (let j = 0; j < tiers.length; j++) {
         if (st.activeVal >= tiers[j] && (st.weekReward || []).indexOf(tiers[j]) < 0) { next = tiers[j]; break; }
       }
       if (next == null) break;
       try {
-        // getActiveReward(id) 第一参数是宝箱档位 id（800/2000/4000），与 getWeekReward 已领数组对应
         const r = await afCall((ok, err) => netHandler.getActiveReward(next, ok, err));
-        if (r && r.active) await localG.ev('try{ModelManager.setUserActive(' + JSON.stringify(r.active) + ')}catch(e){}').catch(() => {});
-        claimed.push('活跃度宝箱 ' + next);
-        log('[日常] 已领取活跃度宝箱（' + next + ' 档）：' + JSON.stringify(r && r.drops).slice(0, 240));
+        // 同步本地状态：r.active 为整份 active 记录（含 val/getWeekReward），必须用 IIFE 包成表达式再 eval
+        try {
+          const act = r && r.active;
+          if (act && typeof act === 'object') await localG.ev('(function(){try{ModelManager.setUserActive(' + JSON.stringify(act) + ')}catch(e){}})()');
+          else if (typeof act === 'number') await localG.ev('(function(){try{ModelManager.setUserActiveVal(' + Number(act) + ')}catch(e){}})()');
+        } catch (e2) {}
+        try { if (r && r.drops) ModelManager.giveItem(r.drops, { show: false }); } catch (e3) {}
+        claimed.push(next);
+        log('[活跃度宝箱] 已领 ' + next + ' 档：' + JSON.stringify(r && r.drops).slice(0, 240));
         await sleep(400);
-      } catch (e) { log('[日常] 活跃度宝箱领取失败：' + String((e && e.message) || e)); break; }
+      } catch (e) { log('[活跃度宝箱] ' + next + ' 档领取失败：' + String((e && (e.message || e.error || JSON.stringify(e))) || e)); break; }
     }
-    st = await getState();
-    if (st) log('[日常] 活跃度宝箱状态：' + st.activeVal + ' / 4000，已领 ' + JSON.stringify(st.weekReward));
-
-    if (st && !st.indulgenceGot) {
-      try {
-        const r = await afCall((ok, err) => netHandler.getIndulgenceReward(ok, err));
-        claimed.push('每日免费礼包');
-        log('[日常] 每日免费礼包已领：' + JSON.stringify(r && (r.drops || r)).slice(0, 200));
-      } catch (e) { log('[日常] 每日免费礼包跳过：' + String((e && e.message) || e)); }
-    } else log('[日常] 每日免费礼包：今日已领');
-
-    // 诸神平台每日免费礼（官方 CallGodPanel2.click_btnReceive，零成本纯发奖）
-    if (st && st.hasGodPlat && !st.godPlatGot) {
-      try {
-        const r = await afCall((ok, err) => netHandler.getCallGodFreeReward({ okCb: ok, failCb: err }), 12000);
-        try { if (r && r.drops) ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
-        try { if (r && r.hasOwnProperty('dayReward')) CallGodManager.setHasReceiveFreeReward(r.dayReward); } catch (e) {}
-        claimed.push('诸神平台每日免费礼');
-        log('[日常] 诸神平台每日免费礼已领：' + JSON.stringify(r && r.drops).slice(0, 200));
-      } catch (e) { log('[日常] 诸神平台免费礼跳过：' + String((e && e.message) || e)); }
-    } else if (st && st.hasGodPlat) log('[日常] 诸神平台每日免费礼：今日已领');
-
-    // 邮件附件一键领取（官方 FriendPanel.click_btnGetAllPro，只领未取附件邮件，不删邮件）
-    try {
-      const mr = await claimAllMails();
-      if (mr && mr.claimedCount > 0) claimed.push('邮件附件 ' + mr.claimedCount + ' 封');
-    } catch (e) { log('[日常] 邮件附件领取跳过：' + String((e && e.message) || e)); }
-
-    st = await getState();
-    // 严格零消耗：不提供任何扣道具/扣次数分支（悬赏令快捷完成后续券充足再单独立项）
-    if (st) {
-      const s = st.sundries || {};
-      log('[日常] ===== 今日日常清单（每日刷新） =====');
-      log('[日常] ① 日历签到 ' + (st.signedToday ? '已签' : '未签') + ' / 周签到 ' + (st.weekSignedToday ? '已签' : '未签') + '；每日免费礼包 ' + (st.indulgenceGot ? '已领' : '未领') + '；诸神免费礼 ' + (st.godPlatGot ? '已领' : (st.hasGodPlat ? '未领' : '未开启')));
-      log('[日常] ② 活跃度宝箱 800/2000/4000：当前 ' + st.activeVal + '，已领 ' + JSON.stringify(st.weekReward) + (st.activeVal < 4000 ? '（还差 ' + (4000 - st.activeVal) + ' 活跃度，做任一加活跃度的日常玩法即可补）' : ''));
-      log('[日常] ③ 库存：悬赏令 ' + st.wantedTicket + ' 张、速通券 ' + st.sweepTicket + ' 张、限时速通券 ' + st.sweepTimeTicket + ' 张、活力 ' + st.energy + '；悬赏待做 ' + st.wantedCount + ' 个（奖励上限 ' + st.wantedLimit + '，本功能不消耗任何券）');
-      log('[日常] ④ 活跃度玩法今日存档计数：罗汉堂 ' + s.luoHanNum + '、万灵塔 ' + s.wanLingTaLimit + '、幻境 ' + s.rogueLikeLimit + '、噩梦 ' + s.nightmareLimit + '、仙位竞技剩余 ' + s.arenaLimit + '、斗宠剩余 ' + s.petArenaLimit + '、玲珑宝塔剩余 ' + s.sacredTowerLimit + '、昆仑塔 ' + s.klTowerLimit + '、联盟BOSS ' + s.leagueBossLimit + '、神骑速运 ' + s.rideTransportLimit + '、七星浩劫 ' + s.starHavocLimit + '（已用/剩余口径以各玩法面板为准）');
-      log('[日常] ⑤ 活跃度任务表 ' + (st.activeTable || []).length + ' 项均为玩法型（服务端按实际游玩计次）；可联动自动模块：玲珑宝塔、主线自动推关、自动战斗快速加速');
-    }
-    log('[日常] 本次一键领取 ' + claimed.length + ' 项：' + (claimed.length ? claimed.join('、') : '无（今日可领奖励已领完或未达标）'));
+    st = await dailyState();
+    if (st) log('[活跃度宝箱] 当前活跃度 ' + st.activeVal + ' / 4000，已领 ' + JSON.stringify(st.weekReward));
+    if (!claimed.length) log('[活跃度宝箱] 暂无达标且未领的宝箱档位');
     return { ok: true, claimed, activeVal: st && st.activeVal, weekReward: st && st.weekReward };
   }
 
+  // 4) 每日免费礼包（协议 getIndulgenceReward）
+  async function dailyIndulgenceRun() {
+    const st = await dailyState();
+    if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
+    if (st.indulgenceGot) { log('[每日免费礼包] 今日已领，无需重复'); return { ok: true, already: true }; }
+    try {
+      const r = await afCall((ok, err) => netHandler.getIndulgenceReward(ok, err));
+      log('[每日免费礼包] 已领：' + JSON.stringify(r && (r.drops || r)).slice(0, 200));
+      return { ok: true, claimed: '每日免费礼包', drops: r && r.drops };
+    } catch (e) {
+      log('[每日免费礼包] 失败：' + String((e && e.message) || e));
+      return { ok: false, reason: String((e && e.message) || e) };
+    }
+  }
+
+  // 5) 诸神平台每日免费礼（协议 getCallGodFreeReward，零成本纯发奖）
+  async function dailyGodFreeRun() {
+    const st = await dailyState();
+    if (!st) return { ok: false, reason: '无法读取游戏日常状态，请确认已进入主城' };
+    if (!st.hasGodPlat) { log('[诸神免费礼] 未开启诸神平台，跳过'); return { ok: true, skipped: true }; }
+    if (st.godPlatGot) { log('[诸神免费礼] 今日已领，无需重复'); return { ok: true, already: true }; }
+    try {
+      const r = await afCall((ok, err) => netHandler.getCallGodFreeReward({ okCb: ok, failCb: err }), 12000);
+      try { if (r && r.drops) ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
+      try { if (r && r.hasOwnProperty('dayReward')) CallGodManager.setHasReceiveFreeReward(r.dayReward); } catch (e) {}
+      log('[诸神免费礼] 已领：' + JSON.stringify(r && r.drops).slice(0, 200));
+      return { ok: true, claimed: '诸神平台每日免费礼', drops: r && r.drops };
+    } catch (e) {
+      log('[诸神免费礼] 失败：' + String((e && e.message) || e));
+      return { ok: false, reason: String((e && e.message) || e) };
+    }
+  }
   // ===== 邮件附件一键领取（零消耗，只领附件，不删除邮件） =====
   async function claimAllMails() {
     const idsRaw = await localG.ev('JSON.stringify((MailManager.getMail()||[]).filter(function(m){return m.mailContent&&m.mailContent.article&&!m.mailContent.article.hasFetch;}).map(function(m){return m.mailId;}))').catch(() => '[]');
@@ -962,81 +966,6 @@ const footer = `
     return { ok: true, attempted: doneCount, won: wins, inCity: await mlIsCityUI() };
   }
 
-  // ===== 每日一条龙（协议优先串联：零消耗领奖 → 斗宠 → 仙位 → [可选]灵魂捐献/速通补活跃 → 收尾领奖） =====
-  async function dailyRoutineRun(opts) {
-    opts = opts || {};
-    const activeOf = () => { try { return Number(ModelManager.getUserActiveVal()) || 0; } catch (e) { return 0; } };
-    const weekRewardOf = () => { try { return ModelManager.getUserActiveWeekReward() || []; } catch (e) { return []; } };
-    const activeBefore = activeOf();
-    log('[一条龙] ===== 开始每日一条龙（协议优先）· 当前活跃度 ' + activeBefore + ' =====');
-    const summary = { ok: true, activeBefore };
-
-    // 1) 零消耗免费领奖
-    log('[一条龙] ① 零消耗免费领奖（签到/宝箱/礼包/诸神/邮件）');
-    try { summary.step1Daily = await dailyTasksRun({}); } catch (e) { log('[一条龙] ① 异常（已跳过继续）：' + String((e && e.message) || e)); }
-    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
-
-    // 2) 斗宠快速推演打满剩余奖励次数
-    let paRem = 0; try { paRem = PetManager.getArenaLimit(); } catch (e) {}
-    if (paRem >= 1) {
-      log('[一条龙] ② 斗宠快速推演（剩余奖励次数 ' + paRem + '）');
-      try { summary.step2PetArena = await petArenaRun({ times: Number(opts.paTimes) || 0, claimReward: opts.paGrade !== false }); }
-      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ② 斗宠异常（已跳过继续）：' + String((e && e.message) || e)); }
-    } else log('[一条龙] ② 斗宠今日奖励次数已用完，自动跳过');
-    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
-
-    // 3) 仙位竞技快速推演打满剩余奖励次数
-    let arRem = 0; try { arRem = ArenaManager.getArenaLimit(); } catch (e) {}
-    if (arRem >= 1) {
-      log('[一条龙] ③ 仙位竞技快速推演（剩余奖励次数 ' + arRem + '）');
-      try { summary.step3Arena = await arenaRun({ times: Number(opts.arTimes) || 0, claimReward: opts.arGrade !== false }); }
-      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ③ 仙位竞技异常（已跳过继续）：' + String((e && e.message) || e)); }
-    } else log('[一条龙] ③ 仙位竞技今日奖励次数已用完，自动跳过');
-    if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
-
-    // 4) 可选：联盟灵魂捐献（默认关，每次固定 1000 灵魂）
-    if (opts.donate === true) {
-      log('[一条龙] ④ 联盟灵魂捐献（可选已开启，1000 灵魂/次）');
-      try { summary.step4Donate = await leagueDonateRun({ maxTimes: Number(opts.donateTimes) || 1 }); }
-      catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] ④ 捐献异常（已跳过继续）：' + String((e && e.message) || e)); }
-    } else log('[一条龙] ④ 联盟灵魂捐献未勾选，跳过');
-
-    // 5) 可选：活跃度不足 4000 时速通补活跃（默认预算 0 绝不执行，硬上限保护）
-    const sweepBudget = Math.max(0, Number(opts.sweepMaxTickets) || 0);
-    let curActive = activeOf();
-    if (sweepBudget > 0 && curActive < 4000 && weekRewardOf().indexOf(4000) < 0) {
-      const sweepStage = Number(opts.sweepStageId) || 999020101; // 默认罗汉堂·伏虎堂（1 券/次，活跃+15）
-      log('[一条龙] ⑤ 速通补活跃已开启：当前 ' + curActive + ' / 4000（差 ' + (4000 - curActive) + '），本次最多允许消耗速通券 ' + sweepBudget + ' 张');
-      let usedTotal = 0, sweptTotal = 0;
-      for (let k = 0; k < 12; k++) {
-        if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
-        curActive = activeOf();
-        if (curActive >= 4000 || weekRewardOf().indexOf(4000) >= 0) { log('[一条龙] 活跃度已达 4000，停止速通补活跃'); break; }
-        const remBudget = sweepBudget - usedTotal;
-        if (remBudget < 1) { log('[一条龙] 速通券预算已用尽（共耗 ' + usedTotal + ' 张），停止补活跃'); break; }
-        try {
-          const r = await mainlineSweepRun({ stageId: sweepStage, times: 1, maxTickets: remBudget });
-          const spent = Number(r.ticketsUsed) || 0;
-          usedTotal += spent;
-          sweptTotal += Number(r.swept) || 0;
-          if (!r.swept) { log('[一条龙] 速通未执行（次数/条件不足或免费券判定），停止补活跃'); break; }
-          await sleep(1200); // 等待服务端活跃度与券库存同步
-        } catch (e) { if (String(e).indexOf('__ZM_USER_STOP__') >= 0) throw e; log('[一条龙] 速通补活跃中断：' + String((e && e.message) || e)); break; }
-      }
-      summary.step5Sweep = { swept: sweptTotal, ticketsUsed: usedTotal };
-      log('[一条龙] ⑤ 速通补活跃结束：速通 ' + sweptTotal + ' 次，消耗速通券 ' + usedTotal + ' 张（上限 ' + sweepBudget + '）');
-    } else log('[一条龙] ⑤ 速通补活跃未开启或无需补（当前活跃度 ' + curActive + '，预算 ' + sweepBudget + ' 张），跳过');
-
-    // 6) 收尾零消耗领奖（把新活跃度顶到的宝箱档位自动领走）
-    log('[一条龙] ⑥ 收尾再领一次零消耗奖励（含活跃度宝箱新达标档位）');
-    try { summary.step6FinalDaily = await dailyTasksRun({}); } catch (e) { log('[一条龙] ⑥ 收尾领奖异常：' + String((e && e.message) || e)); }
-
-    summary.activeAfter = activeOf();
-    summary.weekReward = weekRewardOf();
-    log('[一条龙] ===== 每日一条龙结束：活跃度 ' + activeBefore + ' → ' + summary.activeAfter + '，宝箱已领 ' + JSON.stringify(summary.weekReward) + ' =====');
-    return summary;
-  }
-
   const MODULES = {
     copy_fight: {
       ready: true,
@@ -1045,19 +974,41 @@ const footer = `
       hint: '实时战斗自动微操（找最近怪贴近+普攻放技能+踩出口门），自动处理战力确认与「坚持挑战」单人进本框；支持传入关卡 ID 进本（stageId，如幻境 1001），或已在战斗场景中时直接接管。打完或超时自动走官方结算/退关链回城，绝不卡死。',
       run: async (opts) => copyFightRun(opts || {}),
     },
-    daily_routine: {
+    // ---- 日常领奖：逐项独立协议模块（各做各的，可单独运行；不再有「一条龙」组合） ----
+    sign_calendar: {
       ready: true,
       group: '日常 / 资源',
-      name: '每日一条龙（协议优先）',
-      hint: '按顺序自动执行：① 零消耗领奖 → ② 斗宠打满剩余次数 → ③ 仙位竞技打满剩余次数 → ④ [可选]联盟灵魂捐献 → ⑤ [可选]速通补活跃到 4000（券预算默认 0 即不执行） → ⑥ 收尾再领一次宝箱。已完成步骤自动秒跳过，单步失败不影响后续，全程后台不抢键鼠。',
-      run: async (opts) => dailyRoutineRun(opts || {}),
+      name: '日历签到',
+      hint: '协议 netHandler.calendarSignIn（当月签到活动 id 动态读取，不写死）：当天未签则签当天，已签自动跳过；绝不补签、零消耗。',
+      run: async () => dailySignCalendarRun(),
     },
-    daily_tasks: {
+    sign_week: {
       ready: true,
       group: '日常 / 资源',
-      name: '每日任务一键完成',
-      hint: '严格零消耗：只领免费奖励（日历签到、周签到、活跃度宝箱 800/2000/4000、每日免费礼包、诸神平台每日免费礼、邮件附件），并输出今日清单与库存；无任何扣道具/扣活力分支。',
-      run: async (opts) => dailyTasksRun(opts || {}),
+      name: '周签到',
+      hint: '协议 netHandler.getWeekSignReward(1021, 周几)：当天未签则领当天周签到奖励，已签自动跳过；零消耗。',
+      run: async () => dailySignWeekRun(),
+    },
+    active_box: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '活跃度宝箱',
+      hint: '协议 netHandler.getActiveReward(档位)：自动把已达标且未领的宝箱档位（800/2000/4000）全部领走，未达标自动跳过；零消耗。',
+      run: async () => dailyActiveBoxRun(),
+    },
+    indulgence_free: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '每日免费礼包',
+      hint: '协议 netHandler.getIndulgenceReward：每日免费礼包，今日已领自动跳过；零消耗。',
+      run: async () => dailyIndulgenceRun(),
+    },
+    god_free: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '诸神平台每日免费礼',
+      hint: '协议 netHandler.getCallGodFreeReward：诸神平台每日免费礼，今日已领或未开启自动跳过；零消耗。',
+      run: async () => dailyGodFreeRun(),
     },
     auto_fight_fast: {
       ready: true,
@@ -1108,7 +1059,6 @@ const footer = `
       run: async (opts) => mainlineSweepRun(opts || {}),
     },
     pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
-    signin: { ready: false, group: '日常 / 资源', name: '每日 / 每周签到', hint: '签到已并入控制台下方「一键完成日常」按钮（含周签、诸神免费礼、邮件附件，零消耗）' },
     league_donate: {
       ready: true,
       group: '日常 / 资源',
@@ -1120,7 +1070,7 @@ const footer = `
       ready: true,
       group: '日常 / 资源',
       name: '邮件附件一键领取',
-      hint: '官方 fetchMails 一键领取全部未取附件的邮件（与「一键完成日常」中的邮件步骤相同，可单独运行）；只领附件，绝不删除邮件，零消耗。',
+      hint: '官方 fetchMails 一键领取全部未取附件的邮件；只领附件，绝不删除邮件，零消耗。',
       run: async () => claimAllMails(),
     },
     lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '对应活动 200025（幸运赐福类转盘）当前未开放；其免费抽奖次数耗尽后会转扣道具，为避免误扣未接入' },

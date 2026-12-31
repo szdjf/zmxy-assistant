@@ -55,7 +55,17 @@
               <span class="d-name">关卡速通（扫荡）</span>
               <span class="badge badge-ok">已支持 · 协议秒结</span>
             </label>
+            <label class="dungeon" title="协议直通：enterSingleCopyNew 进本 → 按掉落表逐条拾取 → md5 结算 → 退出，不进战斗；填关卡 ID">
+              <input type="radio" name="dungeon" value="proto_clear" />
+              <span class="d-name">协议直通副本（填关卡ID）</span>
+              <span class="badge badge-ok">已支持 · 协议秒结</span>
+            </label>
             <div class="d-group">日常 / 资源</div>
+            <label class="dungeon" title="按勾选顺序依次执行多个日常协议模块，单项失败不中断并汇总结果">
+              <input type="radio" name="dungeon" value="daily_combo" />
+              <span class="d-name">日常组合（勾选执行）</span>
+              <span class="badge badge-ok">已支持 · 协议编排</span>
+            </label>
             <label class="dungeon disabled" title="原生接口 PetTowerModelManager / dataApi.petTower">
               <input type="radio" name="dungeon" value="pet_tower" disabled />
               <span class="d-name">万灵塔</span>
@@ -106,10 +116,10 @@
               <span class="d-name">帮派钓鱼</span>
               <span class="badge badge-soon">待接入</span>
             </label>
-            <label class="dungeon disabled" title="原生接口 netHandler.getWantedTask / acceptWantedTask / completeWantedTask">
-              <input type="radio" name="dungeon" value="wanted" disabled />
-              <span class="d-name">悬赏任务</span>
-              <span class="badge badge-soon">待接入</span>
+            <label class="dungeon" title="悬赏协议流：getWantedTask → acceptWantedTask → 协议直通任务关 → completeWantedTask 领奖（零消耗，默认最多 3 单）">
+              <input type="radio" name="dungeon" value="wanted" />
+              <span class="d-name">悬赏任务（协议领奖）</span>
+              <span class="badge badge-ok">已支持 · 协议</span>
             </label>
             <label class="dungeon disabled" title="待探查具体模块入口与原生接口">
               <input type="radio" name="dungeon" value="zld_baoku_merchant" disabled />
@@ -246,6 +256,29 @@
             </label>
           </div>
           <div class="hint">直接走 <code>sweepingCopy</code> 协议秒结算、不进副本。需该关<strong>已通关</strong>且战力/星级达标、<strong>活力开启</strong>。优先扣 VIP 免费速通次数，用完后才扣限时速通券/速通券（单次需 <code>sweepPowerOpen[1]</code> 张）；券预算默认 0，超预算立即停。每次速通同时消耗关卡活力。</div>
+        </div>
+
+        <div class="card" id="cardCombo" style="display:none">
+          <div class="card-title">日常组合 · 勾选并顺序执行</div>
+          <div class="hint">按从上到下的顺序依次执行勾选的协议模块；单项失败不会中断其余项，全部结束后在日志里汇总成功/失败。全部零消耗，已签/已领会自动跳过。</div>
+          <label class="check"><input class="combo-item" type="checkbox" value="sign_calendar" checked /> 日历签到（calendarSignIn）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="sign_week" checked /> 周签到（getWeekSignReward）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="active_box" checked /> 活跃度宝箱（getActiveReward 达标未领档）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="indulgence_free" checked /> 每日免费礼包（getIndulgenceReward）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="god_free" checked /> 诸神平台每日免费礼（getCallGodFreeReward）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="mail_claim" checked /> 邮件附件一键领取（fetchMails）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="league_donate" /> 联盟灵魂捐献（仅灵魂档 1 次，消耗 1000 灵魂，需已入联盟）</label>
+          <label class="check"><input class="combo-item" type="checkbox" value="wanted" /> 悬赏任务（协议直通任务关 + 领奖，最多 3 单，零消耗）</label>
+        </div>
+
+        <div class="card" id="cardProto" style="display:none">
+          <div class="card-title">协议直通副本设置</div>
+          <div class="form-grid">
+            <label>关卡 ID（stageId）
+              <input id="inpProtoStage" type="number" min="1" placeholder="如 991201" />
+            </label>
+          </div>
+          <div class="hint">协议直通：<code>enterSingleCopyNew</code> → 按掉落表逐条 <code>catchItem</code> 拾取 → md5 签名 <code>gameSettle</code> 结算 → <code>gameExit</code> 退出，全程不进战斗。实测可用：噩梦 991201（三仙岛）、守护昆仑 999140302（玉珠峰）、兜率宫 999180201（2 层）。服务端会校验等级与前置主线，未解锁会提示失败。</div>
         </div>
 
         <div class="card" id="cardDonate" style="display:none">

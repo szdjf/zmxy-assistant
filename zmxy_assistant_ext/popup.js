@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('big')) document.body.classList.add('big');
 
-  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, routineSweep: false, routineTickets: 4, routineDonate: false };
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, routineSweep: false, routineTickets: 4, routineDonate: false, cfStage: '', cfCount: 1, cfTimeout: 120 };
   let cfg = { ...DEFAULT_CFG };
   let botStatus = null;
   let botState = { state: 'idle' };
@@ -48,6 +48,9 @@
       routineSweep: $('chkRoutineSweep').checked,
       routineTickets: Math.max(0, Math.min(20, Number($('inpRoutineTickets').value) || 0)),
       routineDonate: $('chkRoutineDonate').checked,
+      cfStage: ($('inpCfStage').value || '').trim(),
+      cfCount: Math.max(1, Math.min(20, Number($('inpCfCount').value) || 1)),
+      cfTimeout: Math.max(30, Math.min(600, Number($('inpCfTimeout').value) || 120)),
     };
   }
   function applyForm(c) {
@@ -77,6 +80,9 @@
     $('chkRoutineSweep').checked = c.routineSweep === true;
     $('inpRoutineTickets').value = c.routineTickets != null ? c.routineTickets : 4;
     $('chkRoutineDonate').checked = c.routineDonate === true;
+    $('inpCfStage').value = c.cfStage != null ? c.cfStage : '';
+    $('inpCfCount').value = c.cfCount || 1;
+    $('inpCfTimeout').value = c.cfTimeout || 120;
     syncModuleCards();
   }
   function currentModule() {
@@ -91,6 +97,7 @@
     $('cardDonate').style.display = (m === 'league_donate') ? '' : 'none';
     $('cardPetArena').style.display = (m === 'pet_arena') ? '' : 'none';
     $('cardArena').style.display = (m === 'arena') ? '' : 'none';
+    $('cardCopyFight').style.display = (m === 'copy_fight') ? '' : 'none';
     $('cardLinglong').style.display = (m === 'linglong') ? '' : 'none';
   }
   function saveForm() {
@@ -177,7 +184,7 @@
   function bind() {
     ['selReward', 'selMode', 'inpMaxRooms', 'inpTries', 'inpBossTries', 'inpPlan', 'chkDowngrade',
      'inpStartStage', 'inpMaxStages', 'inpStageTimeout', 'inpBackLimit', 'chkFallbackBack',
-     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes', 'inpPaTimes', 'chkPaGrade', 'inpArTimes', 'chkArGrade', 'chkRoutineSweep', 'inpRoutineTickets', 'chkRoutineDonate'].forEach(id => {
+     'inpAfStage', 'inpAfNum', 'inpAfTickets', 'inpSweepStage', 'inpSweepTimes', 'inpSweepTickets', 'inpDonateTimes', 'inpPaTimes', 'chkPaGrade', 'inpArTimes', 'chkArGrade', 'chkRoutineSweep', 'inpRoutineTickets', 'chkRoutineDonate', 'inpCfStage', 'inpCfCount', 'inpCfTimeout'].forEach(id => {
       $(id).addEventListener('change', saveForm);
       if ($(id).tagName === 'INPUT' && $(id).type !== 'checkbox') $(id).addEventListener('input', saveForm);
     });
@@ -211,6 +218,9 @@
       } else if (moduleId === 'pet_arena') {
         opts = { times: cfg.paTimes, claimReward: cfg.paGrade };
         label = '斗宠快速推演（' + (cfg.paTimes > 0 ? '最多 ' + cfg.paTimes + ' 场' : '打满剩余奖励次数') + (cfg.paGrade ? ' + 领段位奖励' : '') + '）';
+      } else if (moduleId === 'copy_fight') {
+        opts = { stageId: cfg.cfStage ? Number(cfg.cfStage) : null, maxCount: cfg.cfCount, stageTimeout: cfg.cfTimeout * 1000 };
+        label = '副本自动清关（' + (cfg.cfStage || '当前战斗') + ' · ' + cfg.cfCount + ' 次）';
       } else if (moduleId === 'arena') {
         opts = { times: cfg.arTimes, claimReward: cfg.arGrade };
         label = '仙位竞技快速推演（' + (cfg.arTimes > 0 ? '最多 ' + cfg.arTimes + ' 场' : '打满剩余奖励次数') + (cfg.arGrade ? ' + 领段位奖励' : '') + '）';
@@ -225,10 +235,10 @@
           maxRooms: cfg.maxRooms,
           triesPerLevel: cfg.triesPerLevel,
           maxBossEngagements: cfg.maxBossEngagements,
-          plan: plan.length ? plan : null,
+          plan: plan.length > 1 ? plan : null,
           downgrade: cfg.downgrade,
         };
-        label = '玲珑宝塔 ' + (plan.length ? plan.map(p => `${p.rewardId}:${p.mode}`).join(' → ') : `${cfg.rewardId}:${cfg.mode}`);
+        label = '玲珑宝塔 ' + (plan.length > 1 ? plan.map(p => `${p.rewardId}:${p.mode}`).join(' → ') : `${cfg.rewardId}:${cfg.mode}` + (cfg.downgrade ? '(自动降档保护)' : ''));
       }
       toast('正在向游戏发送启动指令...');
       const res = await routeCmd('start', { moduleId, opts });

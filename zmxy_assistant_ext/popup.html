@@ -45,6 +45,11 @@
               <span class="d-name">自动战斗快速加速</span>
               <span class="badge badge-ok">已支持 · 协议加速</span>
             </label>
+            <label class="dungeon" title="实时自动微操清副本（找怪放技能+踩出口门），支持幻境等副本；可接管当前战斗或按关卡 ID 进本，打完自动回城">
+              <input type="radio" name="dungeon" value="copy_fight" />
+              <span class="d-name">副本自动清关（真打）</span>
+              <span class="badge badge-ok">已支持 · 通用清关</span>
+            </label>
             <label class="dungeon" title="官方 sweepingCopy 协议秒结算（不进副本）；需已通关+活力开启；VIP 免费优先，速通券上限默认 0">
               <input type="radio" name="dungeon" value="mainline_sweep" />
               <span class="d-name">关卡速通（扫荡）</span>
@@ -167,6 +172,22 @@
           </div>
           <div class="hint">打不过自动退一档改打上一关（跨章回退到上一章末关）；活力系统关闭时只能真打、无掉落，开启活力后官方扫荡/自动战斗才可用。</div>
           <label class="check"><input id="chkFallbackBack" type="checkbox" checked /> 打不过自动退上一关（不勾选则失败即停）</label>
+        </div>
+
+        <div class="card" id="cardCopyFight" style="display:none">
+          <div class="card-title">副本自动清关（真打）设置</div>
+          <div class="form-grid">
+            <label>关卡 ID（留空 = 接管当前战斗，幻境填 1001）
+              <input id="inpCfStage" type="number" min="1" placeholder="如 1001" />
+            </label>
+            <label>连续刷次数（1~20）
+              <input id="inpCfCount" type="number" min="1" max="20" value="1" />
+            </label>
+            <label>单次超时（秒，30~600）
+              <input id="inpCfTimeout" type="number" min="30" max="600" value="120" />
+            </label>
+          </div>
+          <div class="hint">进实时战斗自动找怪贴近放技能、清完怪踩出口传送门（支持多层连闯），自动点「坚持挑战」单人进本框。通关结算或超时后自动回主城，不卡死。幻境每次通关 +50 活跃；不主动花速通券。</div>
         </div>
 
         <div class="card" id="cardArena" style="display:none">

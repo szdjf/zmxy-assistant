@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.0") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.7") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -58,8 +58,9 @@
 
 const SKILL_PRIORITY = [
   [1, ["预留", "物理模组", "寒霜拳"]],
-  [98, ["地动山摇", "天道谴落"]],
-  [96, ["真气爆发"]],
+  [99, ["地动山摇", "赤凤降世", "真气爆发", "晶霜吹雪"]], // pos4 大招 0 蓝耗最高优先
+  [94, ["烈焰掌", "焚烧大地"]], // 单位蓝耗伤害最高的普通法系
+  [90, ["天道谴落", "震地击", "破土巨岩", "玄冰破"]],
   [94, ["晶霜吹雪", "陨石天降"]],
   [92, ["赤凤降世", "漫天冰凌"]],
   [90, ["冰封之墙", "烈火轰爆"]],
@@ -159,20 +160,38 @@ const INJECT_AGENT = `(function(cfg){
       if (stCfg) {
         let sc = scoreName(name);
         const pos = typeof stCfg.skillPos === 'number' ? stCfg.skillPos : -2;
-        if (pos >= 0 && pos < slots.length && slots[pos] && !slots[pos].id && sc >= 30) sc += 35; // 空槽加分只给 _f 法系，防止 _w 突进靠空槽混进构筑
+        // 空槽必补：空槽技能书哪怕是最低档 _f 法系，也必须压过回魔晶石等装备（否则缺槽缺大招，BOSS 战打不出输出）
+        if (pos >= 0 && pos < slots.length && slots[pos] && !slots[pos].id && sc >= 30) sc = Math.max(sc + 140, 201);
         if (rog && rog.Level) sc += rog.Level * 3;
         return { sc, name };
       }
       if (rog) {
         const t = rog.type, L = rog.Level || 1;
+        if (t === 'starStone') {
+          let scSt = 84 + L;
+          if (/法力涌动/.test(name)) scSt = 114 + L;          // 回蓝星石核心：蓝耗续航命脉
+          else if (/斩妖聚灵/.test(name)) scSt = 109 + L;      // 聚灵回蓝
+          else if (/嗜血幡/.test(name)) scSt = 105 + L;        // 嗜血续航
+          else if (/攻击回复|妙手回春|生命涌动|受击回血/.test(name)) scSt = 98 + L;
+          else if (/破军|武圣|以攻为守|寸劲/.test(name)) scSt = 96 + L;
+          return { sc: scSt, name };
+        }
+        if (t === 'consumable' || t === 'medicament') {
+          let scMed = 82;
+          if (/回魔/.test(name)) scMed = 108;                 // 回魔药直接补蓝续航
+          else if (/狂暴/.test(name)) scMed = 104;             // 狂暴药加攻
+          else if (/治疗/.test(name)) scMed = 92;
+          return { sc: scMed, name };
+        }
         if (t === 'keyRoom') return { sc: 76, name };
         let sc = 45;
         if (t === 'attribute') {
           const attrs = rog.attribute || [];
-          if (attrs.length === 1 && attrs[0] === 'atk') sc = 104 + L * 5;         // 攻击手镯（纯攻击百分比，直接放大所有伤害）
-          else if (attrs.length === 1 && attrs[0] === 'crit') sc = 88 + L * 4;   // 暴击手镯
+          if (attrs.includes('healMp')) sc = 128 + L * 4;                       // 回魔晶石最优先：直接堆每秒回蓝突破BOSS回血线
+          else if (attrs.length === 1 && attrs[0] === 'atk') sc = 114 + L * 4;   // 攻击晶石次优先：放大单发技能伤害
+          else if (attrs.includes('mp') && !attrs.includes('atk')) sc = 98 + L * 3; // 魔法晶石：扩大蓝池上限
+          else if (attrs.length === 1 && attrs[0] === 'crit') sc = 92 + L * 3;   // 暴击手镯
           else if (attrs.includes('healHp')) sc = 78 + L * 2;                    // 回血手镯
-          else if (attrs.includes('healMp')) sc = 72 + L * 2;                    // 回魔手镯
           else if (attrs.includes('hp') || attrs.includes('def')) sc = 66 + L * 2;
           else if (attrs.includes('spd')) sc = 52;
           else sc = 58; // 头巾类双属性（带一个负属性）
@@ -190,7 +209,7 @@ const INJECT_AGENT = `(function(cfg){
           if (held && held.id) {
             const hc = dataApi.rogueItem.findById(held.id);
             const hLv = (hc && hc.Level) || 1;
-            if (hLv >= 6) sc = Math.min(sc, 15);
+            if (hLv >= 12) sc = Math.min(sc, 15);
           }
         }
         return { sc, name };
@@ -207,7 +226,7 @@ const INJECT_AGENT = `(function(cfg){
         try { r = it.mConfig && dataApi.rogueItem.findById(it.mConfig.id); } catch (e) {}
         if (!r) return 3;
         if (r.type === 'keyRoom' || r.type === 'key' || r.type === 'lotus') return 0; // 钥匙与复活替身优先
-        if (r.type === 'attribute' || r.type === 'SpecialProp') return 1;
+        if (r.type === 'attribute' || r.type === 'SpecialProp' || r.type === 'starStone' || r.type === 'consumable' || r.type === 'medicament') return 1;
         if (r.type === 'skill') return 2;
         return 4;
       };
@@ -512,14 +531,32 @@ const INJECT_AGENT = `(function(cfg){
         }
       }
 
-      // 低血喝药（槽0=Q、槽1=E）
-      if (maxHp && hp < maxHp * 0.5 && now - this.ts.item > 3500) {
-        this.ts.item = now;
-        for (const s of [0, 1]) {
-          const it = p.mData.item && p.mData.item[s];
-          if (it && it.num > 0) { try { p.useItem(s); this.stats.itemsUsed++; } catch (e) {} }
+      // 自动喝药：遍历快捷药槽实际药品类型（含回魔/狂暴/治疗，原逻辑只盯 0/1 槽且只看血导致从不喝蓝药）
+      const drinkBySlot = (wantType, hpNeed, mpNeed, minGap) => {
+        if (now - (this.ts['item_' + wantType] || 0) < minGap) return false;
+        const arr = p.mData.item || [];
+        for (let s = 0; s < arr.length; s++) {
+          const it = arr[s];
+          if (!it || !(it.num > 0)) continue;
+          const iid = Number(it.reallyId || it.id);
+          const rc = dataApi.rogueItem.findById(iid) || {};
+          const nm = rc.name || (dataApi.item.findById(iid) || {}).name || '';
+          const t = rc.type || '';
+          const isMp = /回魔/.test(nm) || /healMp|addMp/i.test(JSON.stringify(rc.scriptId || ''));
+          const isHeal = /治疗/.test(nm);
+          const isBuff = /狂暴/.test(nm);
+          if ((wantType === 'mp' && isMp && mpNeed) || (wantType === 'hp' && isHeal && hpNeed) || (wantType === 'buff' && isBuff) || (wantType === 'anyMed' && (t === 'medicament') && (isMp ? mpNeed : (isHeal ? hpNeed : true)))) {
+            this.ts['item_' + wantType] = now;
+            try { p.useItem(s, true); this.stats.itemsUsed++; } catch (e) {}
+            return true;
+          }
         }
-      }
+        return false;
+      };
+      if (maxHp && hp < maxHp * 0.55) drinkBySlot('hp', true, false, 2500);
+      const curMpNow = p.mProp.getMp ? p.mProp.getMp() : 0;
+      if (curMpNow < 4000) drinkBySlot('mp', false, true, 2000);
+      if (ml.mScreen && ml.mScreen.idx === 13) drinkBySlot('buff', false, false, 15000);
 
       const alive = (gl.mMonsterList || []).filter(m => !(m.isDead && m.isDead()));
       const stageId = ml.mStageTplt && ml.mStageTplt.id;
@@ -703,9 +740,136 @@ const INJECT_AGENT = `(function(cfg){
       if (isHubBossScreen) {
         const boss = alive.find(x => x.isBoss || (x.mConfig && /^6200/.test(String(x.mConfig.id))));
         if (boss) m = boss;
+        // 实验开关：BOSS 屏优先击杀召唤出来的五鬼小怪（验证小怪是否是 BOSS 回血来源）
+        try {
+          if (typeof window !== 'undefined' && window.__LL_KITE_TARGET__ === 'minion') {
+            const mn = alive.find(x => x && x.mConfig && /^620060[2-5]$/.test(String(x.mConfig.id)));
+            if (mn) m = mn;
+          }
+        } catch (e) {}
       }
       const dx = m.mX - p.mX, dy = m.mY - p.mY;
 
+      if (isHubBossScreen || m.isBoss) {
+        // ===== 力之鬼专用远程风筝模式：法系塔技射程 4080px，力之鬼近战圈仅 275~375px =====
+        try {
+          const bdxK = m.mX - p.mX, bdyK = m.mY - p.mY;
+          const adxK = Math.abs(bdxK), adyK = Math.abs(bdyK);
+          const bCfgK = (m.mSkillState && m.mSkillState.cfg) || {};
+          const bSkIdK = Number(bCfgK.id || 0);
+          const bInvK = !!bCfgK.invincible || bSkIdK === 62006010101 || bSkIdK === 62006010102;
+          if (bInvK) {
+            // 无敌/封禁期：撤离到 ~780px 安全圈外，横跳躲全屏落石，不浪费蓝耗
+            mc.mLeftGo = false; mc.mRightGo = false;
+            const dirK = p.mX <= m.mX ? -1 : 1;
+            const farX = Math.max(250, Math.min(2130, m.mX + dirK * 1080));
+            if (Math.abs(p.mX - farX) > 130 && now - (this.ts.kiteTp || 0) > 800) {
+              this.ts.kiteTp = now;
+              try { p.setPositionForce(farX, m.mY); } catch (e) {}
+            } else {
+              if (dirK < 0) mc.mLeftGo = true; else mc.mRightGo = true;
+              if (now - (this.ts.jumpK || 0) > 650) { this.ts.jumpK = now; try { mc.jump(); } catch (e) {} }
+            }
+            return;
+          }
+          const bFaceK = m.mScaleX || 1;
+          // 实测：默认站位 490px 才能让岩魔弹命中（lockRange 4080 只是锁定范围，不是伤害射程；1080px 处 4 分钟 0 伤害）
+          // 只有 BOSS 正在放 62006010601（穿刺 1000px 射程）时才撤到 1100 外
+          const kiteDistCfg = (typeof window !== 'undefined' && Number(window.__LL_KITE_DIST__) >= 300) ? Number(window.__LL_KITE_DIST__) : 490;
+          const distK = bSkIdK === 62006010601 ? 1100 : kiteDistCfg;
+          let kiteX = m.mX - bFaceK * distK;
+          if (kiteX < 230) kiteX = Math.min(2130, m.mX + distK);
+          if (kiteX > 2130) kiteX = Math.max(230, m.mX - distK);
+          // 位置修正：过近/跨层/贴墙/定期回正（施法动作中且距离安全时不打断）
+          const needKiteTp = adxK < (distK - 70) || adyK > 90 || p.mX < 175 || p.mX > 2175 || (now - (this.ts.kiteRepos || 0) > 2400 && (!p.isSkilling() || adxK < (distK - 50)));
+          if (needKiteTp && Math.abs(p.mX - kiteX) > 70) {
+            try { p.setPositionForce(kiteX, m.mY); } catch (e) {}
+            this.ts.kiteRepos = now;
+          }
+          mc.mLeftGo = false; mc.mRightGo = false;
+          p.mLastMoveDirectX = bdxK >= 0 ? 1 : -1;
+          try { p.setScaleX(bdxK >= 0 ? 1 : -1); } catch (e) {}
+          // 远程风筝免伤期不放护盾（玄石/莲花护体耗 2700+ 蓝纯浪费）：只放 0蓝大招 + 高蓝效攻击技
+          const slotsK = p.mData.skillIds || [];
+          const curMpK = p.mProp.getMp();
+          if (!this._kiteSkillIds || now - (this.ts.kiteMapTs || 0) > 8000) {
+            this._kiteSkillIds = {};
+            for (let i = 0; i < slotsK.length; i++) {
+              const sid = slotsK[i] && slotsK[i].id; if (!sid) continue;
+              const c = dataApi.skill.findById(Number(sid)) || {};
+              let mp = 999; try { const util = gl.mGameLogicUtil || (gl.mGameLogic && gl.mGameLogic.mGameLogicUtil); const tplt = util && util.getSkillLevelTplt ? util.getSkillLevelTplt(c, slotsK[i].lv || 1) : null; mp = mc.getConsumeMp ? mc.getConsumeMp(Number(sid), tplt, slotsK[i].lv || 1) : (tplt && tplt.consumeMp) || 900; } catch (e) {}
+              // 真实蓝效 = (skillLevel 最高档基础伤害 + 当前atk×加成) / 真实蓝耗；护体/纯增益技能 dmg≈0 自动排除
+              let dmgK = 0;
+              try {
+                const atkNow = p.mProp.getAtk ? p.mProp.getAtk() : 0;
+                const rows = Object.values(dataApi.skillLevel.data || {}).filter(r => r && String(r.id).startsWith(String(sid)));
+                if (rows.length) {
+                  const top = rows.reduce((a, b) => ((b.roleLevel || 0) > (a.roleLevel || 0) ? b : a));
+                  dmgK = (top.damageAddVal || 0) + atkNow * (top.damageAddPer || 0);
+                }
+              } catch (eD) {}
+              const effK = dmgK > 0 && mp > 0 ? dmgK / mp : (dmgK > 0 ? 999 : -1);
+              this._kiteSkillIds[i] = { mp: mp || 900, act: String(c.entityAction || ''), dmg: dmgK, eff: effK, nm: String(c.desName || '') };
+            }
+            this.ts.kiteMapTs = now;
+          }
+          // A) 第 5 槽大招：独立冷却检测，好了就放
+          const kiteMode = (typeof window !== 'undefined' && window.__LL_KITE_MODE__) || 'all';
+          if ((kiteMode === 'all' || kiteMode === 'ult') && slotsK[4] && slotsK[4].id && now - (this.ts.ultK || 0) >= 500) {
+            let stU = null; try { stU = mc.getReleaseSkillState(4); } catch (e) { stU = 1; }
+            if (!stU) {
+              p.mLastMoveDirectX = bdxK >= 0 ? 1 : -1; try { p.setScaleX(bdxK >= 0 ? 1 : -1); } catch (e) {}
+              mc.mLeftGo = bdxK < 0; mc.mRightGo = bdxK > 0;
+              try { mc.thumbSkill(4, true); this.stats.ultCasts = (this.stats.ultCasts || 0) + 1; } catch (e) {}
+              setTimeout(() => { try { mc.thumbSkillUp(4, 0, 0); } catch (e) {} }, 200);
+              this.ts.ultK = now; this.skillUpDue[4] = now + 220;
+              mc.mLeftGo = false; mc.mRightGo = false;
+              return;
+            }
+          }
+          // B) 高蓝效攻击技序列：直接按 skillLevel 真实伤害/真实蓝耗 的比值排序（自动分辨岩魔弹>震地击>天道谴落，护体为负直接跳过）
+          const effRank = i => { const k = this._kiteSkillIds[i]; return k && k.eff != null ? k.eff : 50; };
+          const orderK = [];
+          for (let i = 0; i < Math.min(4, slotsK.length); i++) if (slotsK[i] && slotsK[i].id) orderK.push(i);
+          orderK.sort((a, b) => effRank(b) - effRank(a));
+          let kited = false;
+          // BOSS 实战实测：490px 处只有岩魔弹稳定命中 8.2k/发；震地击/天道谴落在该距离几乎全空（每发仅 ~1.1k），蓝空即停手也别浪费蓝
+          const allowSkillK = (i) => (kiteMode === 'all' ? /岩魔弹/.test(String((this._kiteSkillIds[i] || {}).nm || '')) : (kiteMode.indexOf('only') === 0 ? i === Number(kiteMode.slice(4)) : false));
+          if (now - (this.ts.atkKite || 0) >= 450) {
+            for (const i of orderK) {
+              if (!allowSkillK(i)) continue;
+              if (effRank(i) < 0) continue;
+              const infoK = this._kiteSkillIds[i] || { mp: 950 };
+              if (curMpK < infoK.mp + 5) continue;
+              let stI = null; try { stI = mc.getReleaseSkillState(i); } catch (e) { continue; }
+              if (stI) continue;
+              const fdirK = bdxK >= 0 ? 1 : -1;
+              mc.mLeftGo = fdirK < 0; mc.mRightGo = fdirK > 0;
+              p.mLastMoveDirectX = fdirK; try { p.setScaleX(fdirK); } catch (e) {}
+              this.faceHold = { dir: fdirK, until: now + 240 };
+              try { mc.thumbSkill(i, true); this.stats.spellCasts = (this.stats.spellCasts || 0) + 1; } catch (e) {}
+              setTimeout(() => { try { mc.thumbSkillUp(i, 0, 0); } catch (e) {} }, 200);
+              this.skillUpDue[i] = now + 220;
+              this.ts.atkKite = now;
+              mc.mLeftGo = false; mc.mRightGo = false;
+              kited = true;
+              break;
+            }
+          }
+          // C) 任何技能都放不出时（蓝空/全冷却）补普攻「破岩拳」：0 蓝耗、每击 +17 SP 攒第 5 槽大招（实验模式 only*/ult 下关闭普攻便于归因）
+          if (!kited && (kiteMode === 'all' || kiteMode === 'noSkill') && now - (this.ts.atkKite2 || 0) >= 330) {
+            let atkOk = true;
+            try { if (p.isSkilling && p.isSkilling() && !mc.mSkillCanSwitch) atkOk = false; } catch (e) {}
+            if (atkOk) {
+              try { mc.thumbAtk(true); this.stats.kiteAtk = (this.stats.kiteAtk || 0) + 1; } catch (e) {}
+              this.ts.atkKite2 = now;
+            }
+          }
+          mc.mLeftGo = false; mc.mRightGo = false;
+          this.stats.kiteBoss = (this.stats.kiteBoss || 0) + 1;
+          return;
+        } catch (eKite) {}
+      }
       if (isHubBossScreen || m.isBoss) {
         // BOSS 战背身微操 v3：
         // - 龙须虎 10101(0-250)/10301(0-650)/10401(300-680) 全为前向判定，背后任意距离都安全；
@@ -989,8 +1153,9 @@ async function enterHubDoor(g, door) {
 }
 
 // 传送至塔主房（地图内传送 boss传送 -> 传送点1）
-async function teleportToBoss(g) {
+async function teleportToBoss(g, noSpawn) {
   return g.ev(`(() => {
+    const NO_SPAWN = ${noSpawn ? 'true' : 'false'};
     const cc = window.cc, s = cc.director.getRunningScene(); ${FIND_FS_JS}
     if (!fs || !fs.mGameLogic) return { ok: false, reason: 'no fs' };
     const ml = fs.mGameLogic.mMapLogic, gl = fs.mGameLogic, p = fs.mCtrlPlayers[0];
@@ -1006,7 +1171,7 @@ async function teleportToBoss(g) {
     }
     // 确保无模态面板时游戏处于非暂停态
     const aliveB = (gl.mMonsterList || []).some(m => m && !(m.isDead && m.isDead()) && (m.isBoss || (m.mProp && m.mProp.getMaxHp && m.mProp.getMaxHp() > 1000000)));
-    if (!aliveB) {
+    if (!aliveB && !NO_SPAWN) {
       try { if (gl.m_bPause) { gameHandler.emit('event_game_continue'); if (gl.restart) gl.restart(true); gl.m_bPause = false; } } catch (e) {}
       // 若 BOSS 已被系统回收，直接用原生 finalBoss 刷怪点补召（补召前强制清零计数，避免非击杀回收残留计数卡死）
       try {
@@ -1336,6 +1501,7 @@ async function queryTowerQuota(g, rewardId) {
     const done = (srv) => {
       let freeLeft = -1;
       try { freeLeft = SacredTowerManager.getSacredTowerNum(); } catch (e) {}
+      if (freeLeft == null || isNaN(freeLeft)) { try { freeLeft = dataMgr.curRecord.sundries.klTowerLimit; } catch (e2) {} }
       const d = (typeof SacredTowerManager !== 'undefined' && SacredTowerManager.getSacredTowerData) ? SacredTowerManager.getSacredTowerData() : null;
       const completeLog = (srv && srv.completeLog) || (d && d.completeLog) || {};
       const rid = ${rewardId == null ? 'null' : Number(rewardId)};
@@ -1452,16 +1618,17 @@ async function autoRun(opts) {
   let curRewardId = opts.rewardId || null;
   let curMode = opts.mode || null;
   let overallPassed = false;
-  const planList = opts.plan && opts.plan.length ? opts.plan : null;
+  const planList = opts.plan && opts.plan.length > 1 ? opts.plan : null;
   let planIdx = 0;
+  let planActive = !!planList;
 
   while (!overallPassed) {
-    if (planList) { curRewardId = planList[planIdx].rewardId; curMode = planList[planIdx].mode; }
+    if (planList && planActive) { curRewardId = planList[planIdx].rewardId; curMode = planList[planIdx].mode; }
     await ensureAgent(H.g);
     const dInfo = await H.g.ev(`(() => { const d = SacredTowerManager.getSacredTowerData(); const rw = dataApi.sacredTowerRewardLevel.findById(d.rewardId); return { rewardId: d.rewardId, level: rw && rw.level, challengeId: d.challengeId, hasCopy: !!d.copyInfo }; })()`);
     if (!planList && curRewardId == null) curRewardId = opts.rewardId || dInfo.rewardId || 3;
 
-    const levelTries = planList ? opts.triesPerLevel : ((opts.firstTries && opts.rewardId && curRewardId === opts.rewardId) ? opts.firstTries : opts.triesPerLevel);
+    const levelTries = (planList && planActive) ? opts.triesPerLevel : ((opts.firstTries && opts.rewardId && curRewardId === opts.rewardId) ? opts.firstTries : opts.triesPerLevel);
     let attempt = 0;
     while (attempt < levelTries && !overallPassed) {
       attempt++;
@@ -1630,7 +1797,9 @@ async function autoRun(opts) {
                   if (list.length) {
                     const prio = (x) => {
                       const r = dataApi.rogueItem.findById(x.mItem[0]) || {};
+                      if (Array.isArray(r.attribute) && r.attribute.includes('healMp')) return 120; // 回魔晶石优先买
                       if (/嗜血/.test(r.name || '')) return 100;
+                      if (Array.isArray(r.attribute) && r.attribute.length === 1 && r.attribute[0] === 'atk') return 110;
                       if (/怒血|天崩/.test(r.name || '')) return 90;
                       if (r.type === 'SpecialProp') return 80;
                       if (r.type === 'attribute') return 70;
@@ -1815,21 +1984,22 @@ async function autoRun(opts) {
               phaseNoticeTs = Date.now();
               log(`塔主屏暂未见 BOSS（已 ${Math.round((Date.now() - bossNoBossSince) / 1000)}s，最低曾打到 ${Math.round(bossMinHp)}，历史接敌 ${bossEngagements} 次），准备重新接敌或结束本局...`);
             }
-            // 宽限 22 秒：BOSS 被打死到服务端回包弹胜利结算框可能耗时数秒至十几秒，绝不能在死亡结算期误补召覆盖胜利
+            // 宽限 60 秒：力之鬼遁地/阶段切换时 BOSS 会暂时移出 mMonsterList 超过 20s，绝不能误补召重置满血 BOSS
             if (st.settle || (st.paused && !st.dead)) continue;
-            if (Date.now() - bossNoBossSince > 22000 && Date.now() - lastBossTeleportTs > 25000) {
-              if (bossEngagements >= (opts.maxBossEngagements || 4) || (bossFirstEngageTs && Date.now() - bossFirstEngageTs > 900000)) {
+            if (Date.now() - bossNoBossSince > 60000 && Date.now() - lastBossTeleportTs > 65000) {
+              if (bossEngagements >= (opts.maxBossEngagements || 4) || (bossFirstEngageTs && Date.now() - bossFirstEngageTs > 2700000)) {
                 log(`塔主重接次数已达上限（${bossEngagements} 次），结束本局`);
                 needFreshNext = true; runFinished = true;
                 continue;
               }
               lastBossTeleportTs = Date.now();
               bossNoBossSince = 0; bossStartTs = 0;
-              log('重新触发 boss传送 再次接敌塔主...');
-              await teleportToBoss(H.g).catch(() => ({ ok: false }));
-              const wRe = await waitForSnap(H.g, s => s.bosses && s.bosses.length > 0, 4500);
-              if (!wRe.ok) {
-                // 原生传送点重触发失效时，用塔图自带 finalBoss 刷怪点走原生 pointGenerateMonster 补召（同源 generateMonster，正常计 mustPoints 结算）
+              log('BOSS 持续 60s 未出现，先做非刷怪导航回塔主层（不补召、不重置 BOSS 血量）...');
+              await teleportToBoss(H.g, true).catch(() => ({ ok: false }));
+              await sleep(10000);
+              const stillNoB = await H.g.ev(`(() => { const s=window.cc&&cc.director.getRunningScene(); if(!s)return false; let fs=null; const f=n=>{if(!n||fs)return; if(n.name==='fightScene')for(const c of (n._components||[])) if(c&&c.mKeyDownObjg)fs=c; (n.children||[]).forEach(f);}; f(s); if(!fs||!fs.mGameLogic)return false; return !(fs.mGameLogic.mMonsterList||[]).some(m=>m&&!(m.isDead&&m.isDead())&&(m.isBoss||(m.mConfig&&/^6200/.test(String(m.mConfig.id))))); })()`).catch(() => false);
+              if (stillNoB) {
+                log('额外观察 10s 仍无 BOSS 实体，才走原生补召兜底...');
                 await respawnBossNative(H.g).catch(e => log('原生补召异常：' + String(e).slice(0, 120)));
                 await waitForSnap(H.g, s => s.bosses && s.bosses.length > 0, 10000);
               }
@@ -1863,7 +2033,8 @@ async function autoRun(opts) {
           if (fresh.length) {
             // 选门性价比：205 宝箱房（秒开捡书捡金丹砂）> 206 商店/书店（免费替身+免费书+买嗜血爪）> 1001 普通房 > 1002 精英房
             // 商店秒领补给优先 -> 普通战斗房刷满 5 槽 _f 与三选一宝具 -> 205 宝箱房靠后（避免宝箱房挤占刷技名额导致 skill4 空槽）
-            const doorTier = d => isShopDoor(d) ? 0 : (d.mg >= 1001000 && d.mg < 1002000 ? 1 : (isSpDoor(d) ? 2 : 3));
+            // 关键：书店(206000002) 要等背包攒到低分技能书当材料才去，排到最后（否则一开局空手进店换不了 0 槽岩魔弹，且该门被标记已清永不返回）
+            const doorTier = d => (d.stageId === 206000001 ? 0 : (d.stageId === 206000002 ? 9 : (d.mg >= 1001000 && d.mg < 1002000 ? 1 : (isSpDoor(d) ? 2 : 3))));
             fresh.sort((a, b) => doorTier(a) - doorTier(b) || a.floor - b.floor || a.paramIdx - b.paramIdx);
             const pick = fresh[0];
             roomsEnteredThisRun.add(pick.name);
@@ -1912,16 +2083,21 @@ async function autoRun(opts) {
       if (!overallPassed && opts.farmOnly) { H.g.close(); return { passed: false, roomsCleared: roomsClearedThisRun }; }
     }
 
-    // 计划档位模式：依次切换 (rewardId, challengeId) 档位重开
-    if (planList) {
+    // 计划档位模式：依次切换 (rewardId, challengeId) 档位重开；计划耗尽后若开启 downgrade 继续降奖励档
+    if (planList && planActive) {
       if (planIdx < planList.length - 1) {
         planIdx++;
         H.forceFreshNext = true;
         log(`当前计划档位未通关，切换下一档位：奖励 rewardId=${planList[planIdx].rewardId}，挑战模式 ${planList[planIdx].mode}，清档重新挑战`);
         continue;
       }
-      log('所有计划档位均已尝试仍未通关，脚本结束。');
-      break;
+      if (opts.downgrade && curRewardId > 1) {
+        planActive = false;
+        log('计划档位均已尝试未通关，按授权转入奖励档自动降级重试');
+      } else {
+        log('所有计划档位均已尝试仍未通关，脚本结束。');
+        break;
+      }
     }
 
     // 当前奖励等级尝试次数耗尽，未开启降级则结束，否则降 rewardId
@@ -1978,7 +2154,7 @@ async function autoRun(opts) {
   function mlNext(id) { return mlNeighbor(id, 1); }
   function mlName(id) { try { const s = dataApi.stage.findById(id); return s ? (s.id + ' ' + s.name) : String(id); } catch (e) { return String(id); } }
 
-  const ML_FIND_FS = '(function(){if(window.__ZM_FS__&&cc.isValid(window.__ZM_FS__))return window.__ZM_FS__;var s=cc.director.getRunningScene();var fs=null;var f=function(n){if(!n||fs)return;if(n.name==="fightScene")for(var j=0;j<(n._components||[]).length;j++){var c=n._components[j];if(c&&c.mKeyDownObjg)fs=c;} (n.children||[]).forEach(f);};f(s);if(fs)window.__ZM_FS__=fs;return fs;})()';
+  const ML_FIND_FS = '(function(){var gp=window.g_uiPanelNode;var n=gp&&gp.getChildByName("fightScene");if(n&&n.active){for(var j=0;j<(n._components||[]).length;j++){var c=n._components[j];if(c&&c.mKeyDownObjg)return c;}}var s=cc.director.getRunningScene();var fs=null;var f=function(nd){if(!nd||fs)return;if(nd.name==="fightScene"&&nd.active)for(var k=0;k<(nd._components||[]).length;k++){var cc1=nd._components[k];if(cc1&&cc1.mKeyDownObjg)fs=cc1;}(nd.children||[]).forEach(f);};f(s);return fs;})()';
 
   async function mlWaitFight(timeoutMs) {
     const t0 = Date.now();
@@ -1992,47 +2168,48 @@ async function autoRun(opts) {
   }
 
   async function mlClickAllDialogOk() {
-    // 优先直调 GyDialogComponent.click_btn_ok()：官方确认+关闭UI（战力/活力提示），避免合成 touch 事件被 cc.Button 坐标校验丢弃
-    return await localG.ev('(function(){var s=cc.director.getRunningScene();var clicked=false;var f=function(n){if(n.name==="GyDialog"&&n.active){var comp=n.getComponent("GyDialogComponent");if(comp&&typeof comp.click_btn_ok==="function"){try{comp.click_btn_ok();clicked=true;return;}catch(e){}}var b=null;var w=function(c){if(!b&&c.name==="btn_ok"&&c.active)b=c;(c.children||[]).forEach(w);};w(n);if(b){var e=new cc.Event.EventTouch([],false);b.emit("touchstart",e);b.emit("touchend",e);clicked=true;}}(n.children||[]).forEach(f);};f(s);return clicked;})()').catch(() => false);
+    // 每次只处理一个弹窗，处理完立即退出遍历（避免同帧连点叠弹窗导致再次弹新框）
+    // 处理：SurpriseBoxDrop 惊喜盒提示（免费已入库，直接 closeUI）、GyDialog 确认框、CallGodDialog「坚持挑战」（绝不点组队/召请）
+    return await localG.ev('(function(){var gp=window.g_uiDialogNode||cc.director.getRunningScene();var handled=false;var s=cc.director.getRunningScene();var isVis=function(n){while(n&&n!==s){if(!n.active||n.visible===false)return false;n=n.getParent();}return true;};var list=[];if(gp&&gp.children){for(var i=0;i<gp.children.length;i++)if(gp.children[i]&&gp.children[i].active)list.push(gp.children[i]);}else{var f0=function(n){if(isVis(n)&&(n.name==="GyDialog"||n.name==="CallGodDialog"||n.name==="SurpriseBoxDrop"))list.push(n);(n.children||[]).forEach(f0);};f0(s);}for(var j=0;j<list.length;j++){var n=list[j];if(!n||!isVis(n))continue;if(n.name==="SurpriseBoxDrop"){var cs=n.getComponent("SurpriseBoxDrop");try{if(cs&&cs.closeUI)cs.closeUI();else if(cs&&cs.click_btn_continue)cs.click_btn_continue();else n.active=false;handled=true;}catch(e){}if(handled)break;}else if(n.name==="GyDialog"){var comp=n.getComponent("GyDialogComponent");try{if(comp&&comp.click_btn_ok){comp.click_btn_ok();handled=true;}}catch(e){}if(handled)break;}else if(n.name==="CallGodDialog"&&!n.__zmOkDone){var c2=n.getComponent("CallGodDialog"),p=c2&&c2._param;if(p&&p.btnName&&p.btnName.indexOf("坚持挑战")>=0&&typeof p.okBack==="function"){n.__zmOkDone=true;try{p.okBack();if(c2.closeUI)c2.closeUI();handled=true;}catch(e){}}if(handled)break;}}return handled;})()').catch(() => false);
   }
 
   async function mlEnterStage(stageId) {
     await localG.ev('MUtil.enterCopy(' + stageId + ', { stageId: ' + stageId + ', showError: true })').catch(() => {});
     const t0 = Date.now();
-    while (Date.now() - t0 < 5000) {
-      if (await mlClickAllDialogOk()) { await sleep(400); continue; }
-      if (await mlWaitFight(900)) return true;
+    while (Date.now() - t0 < 40000) {
+      await mlClickAllDialogOk();
+      if (await mlWaitFight(1200)) return true;
       await sleep(300);
       if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
     }
-    // 兜底：跳过确认框直接进本（DialogToggleRecord 已记录或弹窗被挡时）
     await localG.ev('try{MUtil.enterLevelBefore(' + stageId + ', { stageId: ' + stageId + ' })}catch(e){}').catch(() => {});
-    return mlWaitFight(8000);
+    const t2 = Date.now();
+    while (Date.now() - t2 < 20000) { await mlClickAllDialogOk(); if (await mlWaitFight(1000)) return true; await sleep(500); }
+    return false;
   }
 
   async function mlFightStage(stageId, timeoutMs) {
     const t0 = Date.now();
-    let lastAlive = -1, sameSince = 0, lastJump = 0;
+    let lastLayer = null, skillIdx = 0, lastTp = 0, tickCount = 0, deadTicks = 0;
     while (Date.now() - t0 < (timeoutMs || 240000)) {
       if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
-      const st = await localG.ev('(function(){var fs=' + ML_FIND_FS + ';if(!fs||!fs.mGameLogic||!fs.mCtrlPlayers||!fs.mCtrlPlayers[0])return null;var gl=fs.mGameLogic,ml=gl.mMapLogic,p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;if(fs.mPauseUpdate)fs.mPauseUpdate=false;var exit=null;try{var gs=ml.mOpendGateWays||[];for(var i=0;i<gs.length;i++){if(gs[i]&&gs[i].name==="出口"){exit=gs[i];break;}}}catch(e){}var alive=0;try{var ms=gl.mMonsterList||[];for(var j=0;j<ms.length;j++){if(!(ms[j].isDead&&ms[j].isDead()))alive++;}}catch(e){}return {exit:!!exit,alive:alive,hp:(p.mData&&p.mData.hp)||0,mp:(p.mData&&p.mData.mp)||0};})()').catch(() => null);
-      if (!st) { await sleep(900); continue; }
-      if (st.exit) {
-        await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var gl=fs.mGameLogic,ml=gl.mMapLogic,p=fs.mCtrlPlayers[0];var gs=ml.mOpendGateWays||[];var exit=null;for(var i=0;i<gs.length;i++){if(gs[i]&&gs[i].name==="出口"){exit=gs[i];break;}}if(exit){try{p.setPositionForce(exit.x,exit.y);}catch(e){}try{if(ml.dealCollisionGateWay)ml.dealCollisionGateWay(exit,p);}catch(e){}}return 1;})()').catch(() => {});
-        await sleep(1200);
-        continue;
+      tickCount++;
+      if (tickCount % 8 === 1) await mlClickAllDialogOk();
+      const st = await localG.ev('(function(skillI){var s=cc.director.getRunningScene();var bS=false;var fb=function(n){if(n.name==="BattleSettle"&&n.active)bS=true;(n.children||[]).forEach(fb);};fb(s);if(bS)return {settle:true};var fs=' + ML_FIND_FS + ';if(!fs||!fs.mGameLogic)return null;var gl=fs.mGameLogic,ml=gl.mMapLogic;var p=null;for(var i=0;i<(fs.mCtrlPlayers||[]).length;i++){var x=fs.mCtrlPlayers[i];if(x&&x.mData&&x.mCtrlMgr){p=x;break;}}if(!p)return null;if(fs.mPauseUpdate)fs.mPauseUpdate=false;if(p.isDead&&p.isDead())return {dead:true,layer:gl.mStageTplt&&gl.mStageTplt.id};var ms=gl.mMonsterList||[],alive=0,best=null,bd=1e12;for(var j=0;j<ms.length;j++){var m=ms[j];if(m&&!(m.isDead&&m.isDead())){alive++;var d=Math.hypot(m.mX-p.mX,m.mY-p.mY);if(d<bd){bd=d;best=m;}}}var exit=null;try{var gs=ml.mOpendGateWays||[];for(var k=0;k<gs.length;k++){if(gs[k]&&String(gs[k].name).indexOf("出口")>=0){exit=gs[k];break;}}}catch(e){}var layer=gl.mStageTplt&&gl.mStageTplt.id;if(exit&&alive===0){try{p.setPositionForce(exit.x,exit.y);}catch(e){try{p.setPosition(exit.x,exit.y);}catch(e2){}}try{if(gl.mRuleCls&&gl.mRuleCls.dealCollisionGateWay)gl.mRuleCls.dealCollisionGateWay(exit,p);}catch(e3){}return {gate:true,layer:layer};}if(alive>0&&best){var mc=p.mCtrlMgr,fdir=best.mX>=p.mX?1:-1;try{p.mLastMoveDirectX=fdir;p.setScaleX(fdir);}catch(e){}if(bd>340){try{p.setPositionForce(best.mX-75*fdir,best.mY+8);}catch(e){}}try{if(mc.thumbAtk)mc.thumbAtk(true);var slots=p.mData.skillIds||[];if(slots.length){var si=(skillI%Math.min(4,slots.length));if(slots[si]&&slots[si].id&&mc.thumbSkill)mc.thumbSkill(si,true);}}catch(e){}mc.mLeftGo=false;mc.mRightGo=false;return {fight:true,alive:alive,layer:layer,dist:Math.round(bd)};}return {idle:true,alive:alive,layer:layer};})(' + skillIdx + ')').catch(() => null);
+      skillIdx = (skillIdx + 1) % 4;
+      if (st && st.settle) {
+        log('[战斗] 检测到结算面板 BattleSettle（耗时 ' + Math.round((Date.now() - t0) / 1000) + 's）');
+        return true;
       }
-      const now = Date.now();
-      const moving = await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;try{p.setDirect(1,0);if(mc.thumbRightStart)mc.thumbRightStart();mc.mRightGo=true;mc.mLeftGo=false;if(mc.thumbAtk)mc.thumbAtk();if(mc.thumbSkill&&p.mData&&p.mData.skillIds&&p.mData.skillIds[1])mc.thumbSkill(1,true);}catch(e){}return 1;})()').catch(() => 0);
-      if (st.alive > 0) {
-        if (st.alive === lastAlive) sameSince++; else { lastAlive = st.alive; sameSince = 0; }
-        if (sameSince >= 6 && now - lastJump > 2500) {
-          lastJump = now;
-          await localG.ev('(function(){var fs=' + ML_FIND_FS + ';var p=fs.mCtrlPlayers[0],mc=p.mCtrlMgr;if(mc.jump)mc.jump();return 1;})()').catch(() => {});
-        }
+      if (st) {
+        if (st.layer && st.layer !== lastLayer) { lastLayer = st.layer; log('[战斗] 进入关卡/层场景 ' + st.layer); deadTicks = 0; }
+        if (st.gate) log('[战斗] 本层怪已清空，踩出口传送门...');
+        if (st.dead) { deadTicks++; if (deadTicks > 6) { log('[战斗] 角色阵亡未能复活，退出本场'); return false; } try { await localG.ev('gameHandler.emit("event_game_continue"),gameHandler.emit("event_player_revive_direct",undefined,0),1'); } catch (e) {} }
+        if (st.fight) deadTicks = 0;
       }
-      await sleep(750);
+      await sleep(650);
     }
+    log('[战斗] 到达超时 ' + Math.round((timeoutMs || 240000) / 1000) + 's 仍未结算');
     return false;
   }
 
@@ -2426,7 +2603,9 @@ async function autoRun(opts) {
     const can = await localG.ev('(function(){try{return !!MUtil.canSaodanByStageId(' + stageId + ');}catch(e){return false;}})()').catch(() => false);
     if (!can) return { ok: false, reason: '不满足关卡 ' + stageId + ' 速通条件（战力/通关星级不足，详见游戏内提示）' };
 
-    const ticketCost = Number(cfg.sweepPowerOpen[1]) || 1;
+    // 注意部分关卡（如低阶幻境）官方 sweepPowerOpen[1] 配的就是 0（0 券免费速通），不能用 || 1 把 0 误改成 1
+    const rawTicketCost = cfg.sweepPowerOpen[1];
+    const ticketCost = (rawTicketCost === undefined || rawTicketCost === null || isNaN(Number(rawTicketCost))) ? 1 : Number(rawTicketCost);
     const timeItemId = await localG.ev('ItemTypeId.sweepTimeItem.id').catch(() => 1006);
     const ticketItemId = await localG.ev('ItemTypeId.sweepItem.id').catch(() => 1005);
     let sweepId = stageId; if (sweepId === 60501) sweepId = 6050103; else if (sweepId === 12050102) sweepId = 120501;
@@ -2458,7 +2637,7 @@ async function autoRun(opts) {
           try { if (e.addBox) ModelManager.addSurpriseBoxBag(e.addBox); } catch (e10) {}
           // 本地券扣减与官方 saoDan 保持一致（非 VIP 免费时优先限时速通券）
           try {
-            if (!useVip) {
+            if (!useVip && ticketCost > 0) {
               const tNow = (ModelManager.getItemInBagByItemId(timeItemId) || { count: 0 }).count || 0;
               if (tNow >= ticketCost) ModelManager.useItemById(timeItemId, ticketCost);
               else ModelManager.useItemById(ticketItemId, ticketCost);
@@ -2475,7 +2654,7 @@ async function autoRun(opts) {
         lastEnergyDelta = afterInfo ? afterInfo.energy - info.energy : 0;
         const bagTickets = afterInfo ? (afterInfo.tTime + afterInfo.tNormal) : '?';
         log('[速通] 第 ' + success + '/' + times + ' 次成功：' + (useVip ? '消耗 1 次 VIP 免费（剩余免费见 sundries）' : ('消耗速通券 ' + ticketCost + ' 张，背包剩 ' + bagTickets + ' 张')) + '，活力变化 ' + lastEnergyDelta + '，掉落道具 ' + cnt + ' 项');
-      } catch (e) { log('[速通] 服务端拒绝/异常，停止：' + String((e && (e.message || e.error)) || e)); break; }
+      } catch (e) { log('[速通] 服务端拒绝/异常，停止：' + String((e && (e.message || e.error || JSON.stringify(e))) || e)); break; }
       await sleep(600);
     }
     log('[速通] 本次速通完成 ' + success + ' 次：VIP 免费 ' + vipUsed + ' 次，消耗速通券 ' + ticketsUsed + ' 张，累计道具条目 ' + itemsTotal);
@@ -2783,6 +2962,44 @@ async function autoRun(opts) {
     return summary;
   }
 
+  // ===== 通用副本真打自动清关（支持已在战斗中直接接管，或传入关卡 ID 进本；打完自动回城） =====
+  async function copyFightRun(opts) {
+    opts = opts || {};
+    const stageTimeout = Math.max(30000, Number(opts.stageTimeout) || 180000);
+    const maxCount = Math.max(1, Math.min(20, Number(opts.maxCount) || 1));
+    const stageId = Number(opts.stageId) || 0;
+    let doneCount = 0, wins = 0;
+
+    for (let i = 0; i < maxCount; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      let alreadyInBattle = await localG.ev('!!(' + ML_FIND_FS + ')').catch(() => false);
+      if (!alreadyInBattle) {
+        if (!stageId) { log('[副本清关] 不在副本内且未指定关卡 ID，结束'); break; }
+        // 确保在主城（若卡在异常界面先回城）
+        if (!(await mlWaitCityUI(3000))) { if (!await mlBackToCity()) { log('[副本清关] 回主城失败，中止'); break; } }
+        log('[副本清关] 进本 ' + mlName(stageId) + '...');
+        const entered = await mlEnterStage(stageId);
+        log('[副本清关] 进本结果=' + entered);
+        if (!entered) { await mlBackToCity(); break; }
+      } else {
+        log('[副本清关] 检测到已在副本战斗场景中，直接接管自动战斗');
+      }
+      const won = await mlFightStage(stageId, stageTimeout);
+      doneCount++;
+      if (won) {
+        wins++;
+        const backDone = await mlSettleBack();
+        if (backDone) await sleep(1500);
+        if (!(await mlWaitCityUI(4000))) await mlBackToCity();
+        log('[副本清关] 第 ' + doneCount + ' 次通关并回城，回城状态=' + (await mlIsCityUI()));
+      } else {
+        log('[副本清关] 第 ' + doneCount + ' 次未通关，执行官方退关回城');
+        await mlBackToCity();
+      }
+    }
+    return { ok: true, attempted: doneCount, won: wins, inCity: await mlIsCityUI() };
+  }
+
   // ===== 每日一条龙（协议优先串联：零消耗领奖 → 斗宠 → 仙位 → [可选]灵魂捐献/速通补活跃 → 收尾领奖） =====
   async function dailyRoutineRun(opts) {
     opts = opts || {};
@@ -2859,6 +3076,13 @@ async function autoRun(opts) {
   }
 
   const MODULES = {
+    copy_fight: {
+      ready: true,
+      group: '主线 / 推图',
+      name: '副本自动清关（真打）',
+      hint: '实时战斗自动微操（找最近怪贴近+普攻放技能+踩出口门），自动处理战力确认与「坚持挑战」单人进本框；支持传入关卡 ID 进本（stageId，如幻境 1001），或已在战斗场景中时直接接管。打完或超时自动走官方结算/退关链回城，绝不卡死。',
+      run: async (opts) => copyFightRun(opts || {}),
+    },
     daily_routine: {
       ready: true,
       group: '日常 / 资源',
@@ -2889,17 +3113,17 @@ async function autoRun(opts) {
         const rewardId = opts.rewardId || 3;
         const mode = opts.mode || 1;
         const runOpts = {
-          maxRooms: Number(opts.maxRooms) || 14,
+          maxRooms: (opts.maxRooms === 0 || opts.maxRooms === '0') ? 0 : (Number(opts.maxRooms) || 14),
           level: opts.level,
           rewardId,
           mode,
-          plan: opts.plan && opts.plan.length ? opts.plan : null,
+          plan: Array.isArray(opts.plan) && opts.plan.length > 1 ? opts.plan : null,
           triesPerLevel: Number(opts.triesPerLevel) || 6,
           firstTries: opts.firstTries || null,
           maxBossEngagements: Number(opts.maxBossEngagements) || 6,
           resumeOnly: !!opts.resumeOnly,
-          farmOnly: false,
-          bossOnly: false,
+          farmOnly: !!opts.farmOnly,
+          bossOnly: !!opts.bossOnly,
           downgrade: opts.downgrade !== false,
           verboseStatus: false,
         };
@@ -2918,7 +3142,7 @@ async function autoRun(opts) {
       ready: true,
       group: '主线 / 推图',
       name: '关卡速通（协议扫荡）',
-      hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 活力开启 + 战力达标。普通主线关耗活力，罗汉堂关卡（如 999020101 伏虎堂）消耗罗汉堂次数而免活力；优先用 VIP 免费速通次数，券上限默认 0（绝不擅自花速通券）。',
+      hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 战力达标。低阶幻境（如 1001~1005 白骨~车迟幻境）官方速通配 0 券免费且免活力、每次 +50 活跃；普通主线关耗活力；罗汉堂关（如 999020101）耗罗汉堂次数免活力；其余关卡券上限默认 0（绝不擅自花速通券）。',
       run: async (opts) => mainlineSweepRun(opts || {}),
     },
     pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
@@ -2999,7 +3223,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.5.0",
+      ver: "0.5.7",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -3117,7 +3341,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.5.0", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.5.0" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.0");
+  window.__ZM_ENGINE__ = { version: "0.5.7", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.5.7" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.7");
 })();

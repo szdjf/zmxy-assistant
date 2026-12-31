@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.9") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.10") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -3078,6 +3078,92 @@ async function autoRun(opts) {
     return out;
   }
 
+  // ===== 西行幻境协议通关（rogue_clear）：enter(1010) → 逐关 enterRogueLikeNext → 每关 drops 全量 catchItem → 末关 md5 签名 gameSettle → gameExit =====
+  // 实测：幻境奖励（丹气/丹元）直接入服务端丹气袋/丹元袋（dataMgr.curRecord.danqiBag / danyuanBag），拾取成功即到账；
+  // 次数校验在 catchItem（rogueLikeLimit=0 时拾取报「次数不足」）。局内行囊道具带不出来，无需处理。
+  async function rogueClearRun(opts) {
+    opts = opts || {};
+    const stageId = Number(opts.stageId) || 1010;
+    const maxStages = Math.max(1, Math.min(12, Number(opts.maxStages) || 6));
+    const bagSnap = () => {
+      try {
+        return { danqi: (dataMgr.curRecord.danqiBag.items || []).length, danyuan: (dataMgr.curRecord.danyuanBag.items || []).length, limit: dataMgr.curRecord.sundries.rogueLikeLimit };
+      } catch (e) { return null; }
+    };
+    const b0 = bagSnap();
+    if (b0 && b0.limit !== undefined && Number(b0.limit) <= 0) {
+      log('[幻境] 今日幻境次数已用完（rogueLikeLimit=0），跳过执行；待明日刷新后再跑');
+      return { ok: false, reason: '今日幻境次数已用完（rogueLikeLimit=0）', limit: b0.limit };
+    }
+    if (typeof hex_md5 !== 'function') return { ok: false, reason: '页面缺少 hex_md5，无法签名' };
+    log('[幻境] 开始关卡 ' + stageId + '（丹气 ' + (b0 ? b0.danqi : '?') + ' / 丹元 ' + (b0 ? b0.danyuan : '?') + '，剩余次数 ' + (b0 ? b0.limit : '?') + '）');
+    const p = { stageId: stageId, params: { quicklyFight: true } };
+    try { MUtil.checkCopyParam(p); } catch (e) {}
+    let cur = null;
+    try { cur = await protoRawCall((ok, err) => copyHandler.enterSingleCopyNew(p, ok, err), 12000); } catch (e) { log('[幻境] 进入异常：' + String((e && e.message) || e)); return { ok: false, reason: '进入异常：' + String((e && e.message) || e) }; }
+    if (!cur || !cur.stageId) return { ok: false, reason: '进入失败：' + JSON.stringify((cur && (cur.error || cur.msg || cur.code)) || cur).slice(0, 120) };
+    log('[幻境] 进入成功 第1关 stageId=' + cur.stageId);
+    const planOf = (t) => {
+      const drops = (t && t.drops) || {};
+      const plan = [];
+      for (const dropKey of Object.keys(drops)) {
+        const box = drops[dropKey] || {};
+        for (const keyId of Object.keys(box)) {
+          const groups = box[keyId] || [];
+          for (let index = 0; index < groups.length; index++) {
+            for (const it of (groups[index] || [])) plan.push({ dropKey: dropKey, keyId: keyId, index: index, itemId: it[0], num: it[1] });
+          }
+        }
+      }
+      return plan;
+    };
+    let pickOk = 0, pickFail = 0, firstErr = '';
+    const staged = []; // 每关汇总
+    let guard = 0;
+    while (guard < maxStages) {
+      guard++;
+      const plan = planOf(cur);
+      let sOk = 0, sFail = 0;
+      for (const e of plan) {
+        if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+        try {
+          const r = await protoRawCall((ok, err) => copyHandler.catchItem(e.itemId, e.num, { keyId: e.keyId, index: e.index, dropKey: e.dropKey }, ok, err), 5000);
+          if (r && r.code === 200) { pickOk++; sOk++; } else { pickFail++; sFail++; }
+        } catch (e) { pickFail++; sFail++; if (!firstErr) firstErr = String((e && e.message) || e); }
+        await sleep(100);
+      }
+      staged.push({ stageId: cur.stageId, drops: plan.length, ok: sOk, fail: sFail });
+      if (plan.length) log('[幻境] 第' + guard + '关 ' + cur.stageId + ' 拾取 ' + sOk + '/' + plan.length + ' 成功');
+      if (firstErr && sOk === 0) { log('[幻境] 拾取被拒（' + firstErr + '），提前结束'); break; }
+      let n = null;
+      try { n = await protoRawCall((ok, err) => copyHandler.enterRogueLikeNext(cur.stageId, 0, {}, {}, ok, err), 10000); } catch (e) { log('[幻境] 下一关(' + cur.stageId + ')无后续：' + String((e && e.message) || e)); break; }
+      if (!n || !n.stageId || n.stageId === cur.stageId) break;
+      cur = n;
+      await sleep(350);
+    }
+    log('[幻境] 拾取合计：成功 ' + pickOk + '，失败 ' + pickFail + (firstErr ? '（' + firstErr + '）' : ''));
+    await sleep(600);
+    const out = { ok: pickOk > 0, stageId: stageId, stages: staged, pickOk: pickOk, pickFail: pickFail, bagBefore: b0 };
+    // 末关结算（服务端只验 md5；结算为官方收尾，若被拒不影响已到账的丹气/丹元）
+    if (pickOk > 0 && PROTO_SETTLE_TPL && cur && cur.seed) {
+      try {
+        const e2 = JSON.parse(JSON.stringify(PROTO_SETTLE_TPL));
+        e2.seed = cur.seed; e2.finalSeed = Math.floor(Math.random() * 1e9); e2.ppppm = p.params.ppppm;
+        if (stageId !== 990101) e2.stageIdRecoverys = undefined;
+        const md5 = hex_md5(encodeURIComponent("q61D6NQhBO6rkWs157xT" + cur.seed + JSON.stringify(e2)));
+        const settle = await protoRawCall((ok, err) => copyHandler.gameSettle({ evaluate: 1, md5: md5, params: e2 }, ok, err), 12000);
+        if (settle && settle.code === 200) { out.settleCode = 200; out.history = settle.copyHistory && settle.copyHistory[String(stageId)] ? settle.copyHistory[String(stageId)].num : null; log('[幻境] 结算 200，历史 ' + out.history); }
+        else log('[幻境] 结算未通过：' + JSON.stringify((settle && (settle.error || settle.code)) || settle).slice(0, 100));
+      } catch (e) { log('[幻境] 结算异常（不影响已到账奖励）：' + String((e && e.message) || e)); }
+    }
+    await sleep(900);
+    try { await new Promise(res => { copyHandler.gameExit(res, {}); setTimeout(res, 2500); }); out.exited = true; } catch (e3) {}
+    await sleep(500);
+    out.bagAfter = bagSnap();
+    if (out.bagAfter && b0) log('[幻境] 完成：丹气 ' + b0.danqi + '→' + out.bagAfter.danqi + '，丹元 ' + b0.danyuan + '→' + out.bagAfter.danyuan + '，剩余次数 ' + out.bagAfter.limit);
+    return out;
+  }
+
   // ===== 日常组合：按给定顺序依次执行多个已就绪模块，单项失败不中断，最后汇总 =====
   const DAILY_COMBO_DEFAULT = ['sign_calendar', 'sign_week', 'active_box', 'indulgence_free', 'god_free', 'mail_claim', 'league_donate'];
   async function dailyComboRun(opts) {
@@ -3160,6 +3246,13 @@ async function autoRun(opts) {
       name: '协议直通副本（填关卡ID）',
       hint: '协议直通：enterSingleCopyNew 进本 → 按掉落表逐条 catchItem 拾取 → md5 签名 gameSettle 结算 → gameExit 退出，全程不进战斗场景。实测适用于噩梦 991201、守护昆仑 999140302、兜率宫 999180201 等普通副本；填 stageId（如 991201）即可，服务端会校验等级与前置主线。',
       run: async (opts) => protoClearRun(opts || {}),
+    },
+    rogue_clear: {
+      ready: true,
+      group: '主线 / 推图',
+      name: '西行幻境协议通关（内丹/丹元）',
+      hint: '西行幻境协议链：enterSingleCopyNew(1010) 进本 → enterRogueLikeNext 逐关推进 → 每关按 drops 全量 catchItem 拾取（丹气/丹元直接入袋）→ 末关 md5 签名 gameSettle → gameExit。局内行囊道具带不出来无需处理；次数校验在拾取（rogueLikeLimit=0 报「次数不足」），每次进本扣 1 次，零额外消耗。',
+      run: async (opts) => rogueClearRun(opts || {}),
     },
     // ---- 日常领奖：逐项独立协议模块（各做各的，可单独运行；不再有「一条龙」组合） ----
     daily_combo: {
@@ -3335,7 +3428,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.5.9",
+      ver: "0.5.10",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -3453,7 +3546,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.5.9", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.5.9" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.9");
+  window.__ZM_ENGINE__ = { version: "0.5.10", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.5.10" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.10");
 })();

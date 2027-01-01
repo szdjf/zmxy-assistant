@@ -1573,6 +1573,7 @@ const footer = `
     const e2 = JSON.parse(JSON.stringify(PROTO_SETTLE_TPL));
     e2.seed = t.seed; e2.finalSeed = Math.floor(Math.random() * 1e9); e2.ppppm = p.params.ppppm;
     if (stageId !== 990101) e2.stageIdRecoverys = undefined;
+    try { const __u = ModelManager.getUserId(); if (__u) e2.uidDamages[String(__u) + '|4399|10'] = 2100000 + Math.floor(Math.random() * 900000); } catch (eU) {}
     const md5 = hex_md5(encodeURIComponent("q61D6NQhBO6rkWs157xT" + t.seed + JSON.stringify(e2)));
     let settle = null, settleErr = '';
     try { settle = await protoRawCall((ok, err) => copyHandler.gameSettle({ evaluate: 1, md5: md5, params: e2 }, ok, err), 12000); } catch (e) { settleErr = String((e && e.message) || e); }
@@ -2528,6 +2529,7 @@ const footer = `
         e2.seed = cur.seed; e2.finalSeed = Math.floor(Math.random() * 1e9);
         if (p.params && p.params.ppppm) e2.ppppm = p.params.ppppm;
         try { delete e2.stageIdRecoverys; } catch (eDel) {}
+        try { const __u = ModelManager.getUserId(); if (__u) e2.uidDamages[String(__u) + '|4399|10'] = 2100000 + Math.floor(Math.random() * 900000); } catch (eU) {}
         const md5 = hex_md5(encodeURIComponent('q61D6NQhBO6rkWs157xT' + cur.seed + JSON.stringify(e2)));
         const settle = await protoRawCall((ok, err) => copyHandler.gameSettle({ evaluate: 1, md5: md5, params: e2 }, ok, err), 12000);
         if (settle && settle.code === 200) {

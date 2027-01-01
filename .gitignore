@@ -21,3 +21,12 @@ zmxy_assistant_ext/inject/bot_bundle.js
 android/assets/index.html
 android/assets/bot_bundle.js
 android/assets/splash.html
+
+# 调试日志与抓包数据
+_bg*.log*
+reference/
+design/*.log
+design/*.png
+design/gemini.key
+design/gemini_ask.mjs
+design/kimi_ask.mjs

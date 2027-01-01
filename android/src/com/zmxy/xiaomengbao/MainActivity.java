@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
   private WebView loginWv, gameWv, consoleWv;
   private View fab, tipBar;
   private LinearLayout splash;
+  private long splashShownAt;
   private TextView tvSplashStatus;
   private LinearLayout loginColumn, guideBody;
   private TextView tvGuideTitle, tvGuideStatus, tvGuideToggle, fabBubble;
@@ -696,7 +697,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.17\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.18\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -1169,6 +1170,7 @@ public class MainActivity extends Activity {
 
   /** 品牌启动画面：盖住全部 WebView，游戏/登录在后台静默进行 */
   private void buildSplash() {
+    splashShownAt = System.currentTimeMillis();
     int dp = (int) getResources().getDisplayMetrics().density;
     splash = new LinearLayout(this);
     splash.setOrientation(LinearLayout.VERTICAL);
@@ -1222,8 +1224,18 @@ public class MainActivity extends Activity {
   }
 
   private void hideSplash() {
+    // 保底最短展示 2.5 秒：避免引擎注入过快导致启动画面一闪而过
+    final long elapsed = System.currentTimeMillis() - splashShownAt;
+    final long remain = 2500 - elapsed;
     handler.post(new Runnable() { @Override public void run() {
-      if (splash != null) splash.setVisibility(View.GONE);
+      if (remain > 0 && tvSplashStatus != null) {
+        tvSplashStatus.setText("马上就好…");
+        handler.postDelayed(new Runnable() { @Override public void run() {
+          if (splash != null) splash.setVisibility(View.GONE);
+        }}, remain);
+      } else if (splash != null) {
+        splash.setVisibility(View.GONE);
+      }
     }});
   }
 

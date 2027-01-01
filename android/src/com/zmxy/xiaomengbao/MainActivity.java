@@ -197,6 +197,8 @@ public class MainActivity extends Activity {
     fabBubble.setVisibility(View.GONE);
     setupFab();
     fab.setVisibility(View.GONE);
+    // 启动画面置顶：FrameLayout 后加的子视图会盖住它，必须手动提到最上层
+    root.bringChildToFront(splash);
 
     CookieManager cm = CookieManager.getInstance();
     cm.setAcceptCookie(true);
@@ -401,13 +403,13 @@ public class MainActivity extends Activity {
               Log.i(TAG, "engine inject: " + r);
               engineInjected = true;
               handler.post(new Runnable() { public void run() {
-                hideSplash();
+                // 启动画面保持盖住游戏加载页，直到主城进入（避免 4399 加载页闪现）
                 tipBar.setVisibility(View.GONE);
                 loginWv.setVisibility(View.GONE);
                 loginWv.destroy();
-                fab.setVisibility(View.VISIBLE);
-                fabBubble.setVisibility(View.VISIBLE);
-                toast("小梦宝已就绪，点右下角「助」悬浮球打开控制台");
+                setSplashStatus("正在进入主城…");
+                // 兜底：90 秒仍未进主城则撤下启动画面（防止卡死看不到游戏）
+                handler.postDelayed(new Runnable() { public void run() { hideSplash(); } }, 90000);
                 gameWv.evaluateJavascript(autoCityPollJs(), null);
                 startStatusRefresh();
               }});
@@ -512,6 +514,15 @@ public class MainActivity extends Activity {
           || (ln.indexOf("[幻境] 第") >= 0 && ln.indexOf("拾取 ") >= 0);
         if (noise) addRawLog(ln);
         else addLog(ln);
+        if (ln.indexOf("已进入主城，小梦宝准备就绪") >= 0) {
+          // 主城进入：撤下启动画面，亮出悬浮球
+          handler.post(new Runnable() { public void run() {
+            hideSplash();
+            fab.setVisibility(View.VISIBLE);
+            fabBubble.setVisibility(View.VISIBLE);
+            toast("小梦宝已就绪，点「助」悬浮球打开控制台");
+          }});
+        }
       } else if ("rawlog".equals(evt)) {
         addRawLog(String.valueOf(new JSONObject(data).optString("line", "")));
       } else if ("reward".equals(evt)) {
@@ -697,7 +708,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.18\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.19\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 

@@ -264,6 +264,13 @@
     }
     .mini-btn:active { transform: scale(0.95); }
 
+    /* 去掉 WebView 点按焦点橙框 + 点击高亮 */
+    * { -webkit-tap-highlight-color: transparent; }
+    button:focus, .tab-btn:focus, input:focus, select:focus, textarea:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
     /* Nav Tabs */
     .nav-tabs {
       display: flex;

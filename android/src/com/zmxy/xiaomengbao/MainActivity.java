@@ -16,6 +16,12 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
+import android.view.animation.ScaleAnimation;
+import android.view.animation.TranslateAnimation;
+import android.view.animation.OvershootInterpolator;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
 import android.webkit.JsPromptResult;
@@ -515,12 +521,28 @@ public class MainActivity extends Activity {
         if (noise) addRawLog(ln);
         else addLog(ln);
         if (ln.indexOf("已进入主城，小梦宝准备就绪") >= 0) {
-          // 主城进入：撤下启动画面，亮出悬浮球
+          // 主城进入：撤下启动画面，藏起游戏页直接进控制台，自动关掉游戏自带的开屏福利弹窗
           handler.post(new Runnable() { public void run() {
             hideSplash();
             fab.setVisibility(View.VISIBLE);
             fabBubble.setVisibility(View.VISIBLE);
-            toast("小梦宝已就绪，点「助」悬浮球打开控制台");
+            AlphaAnimation fabIn = new AlphaAnimation(0f, 1f);
+            fabIn.setDuration(500);
+            fab.startAnimation(fabIn);
+            AlphaAnimation bubbleIn = new AlphaAnimation(0f, 1f);
+            bubbleIn.setDuration(500);
+            bubbleIn.setStartOffset(200);
+            fabBubble.startAnimation(bubbleIn);
+            gameWv.setVisibility(View.GONE);
+            consoleWv.setVisibility(View.VISIBLE);
+            AlphaAnimation consoleIn = new AlphaAnimation(0f, 1f);
+            consoleIn.setDuration(450);
+            consoleWv.startAnimation(consoleIn);
+            // 游戏自带「开屏福利已自动检查」弹窗自动点掉（延迟等弹窗渲染）
+            handler.postDelayed(new Runnable() { public void run() {
+              gameWv.evaluateJavascript(
+                "(function(){var els=document.querySelectorAll('a,button,div,span');for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t==='好的，知道了'||t.indexOf('知道了')>=0&&t.length<8){els[i].click();return 'clicked:'+t;}}return 'no-btn';})()", null);
+            }}, 600);
           }});
         }
       } else if ("rawlog".equals(evt)) {
@@ -708,7 +730,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.19\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.20\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -1036,9 +1058,14 @@ public class MainActivity extends Activity {
   }
 
   private void toggleConsole() {
-    if (consoleWv.getVisibility() == View.VISIBLE) consoleWv.setVisibility(View.INVISIBLE);
-    else {
+    if (consoleWv.getVisibility() == View.VISIBLE) {
+      // 关控制台 → 显示游戏页（想手动操作游戏时）
+      consoleWv.setVisibility(View.INVISIBLE);
+      gameWv.setVisibility(View.VISIBLE);
+    } else {
+      // 开控制台 → 藏起游戏页（默认体感：独立 APP 控制台为主界面）
       if (fabBubble != null) fabBubble.setVisibility(View.GONE);
+      gameWv.setVisibility(View.GONE);
       consoleWv.setVisibility(View.VISIBLE);
       consoleWv.bringToFront(); fab.bringToFront();
     }
@@ -1179,51 +1206,172 @@ public class MainActivity extends Activity {
     }});
   }
 
-  /** 品牌启动画面：盖住全部 WebView，游戏/登录在后台静默进行 */
+  /** 品牌启动画面：可爱风——樱花飘落 + 光环呼吸 + 弹性入场 + 进度条 */
   private void buildSplash() {
     splashShownAt = System.currentTimeMillis();
-    int dp = (int) getResources().getDisplayMetrics().density;
+    final int dp = (int) getResources().getDisplayMetrics().density;
+    final int screenH = getResources().getDisplayMetrics().heightPixels;
     splash = new LinearLayout(this);
     splash.setOrientation(LinearLayout.VERTICAL);
     splash.setGravity(Gravity.CENTER);
     splash.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-      new int[]{Color.parseColor("#FFD9E4"), Color.parseColor("#FF8FB1"), Color.parseColor("#E05580")}));
+      new int[]{Color.parseColor("#FFE0EE"), Color.parseColor("#FFB0D2"), Color.parseColor("#F790C2")}));
     splash.setClickable(true);
 
-    int logoSize = 108 * dp;
-    TextView logo = new TextView(this);
+    // --- 樱花花瓣飘落（错开时间、缓缓飘落、透明度呼吸） ---
+    final String[] petals = { "✿", "❀", "✾", "✿", "❁", "✿" };
+    final int[] percents = { 10, 24, 38, 52, 68, 84 };
+    for (int i = 0; i < petals.length; i++) {
+      final TextView petal = makeTv(petals[i], 15 + (i % 3) * 5, Color.parseColor("#FFC3DE"));
+      petal.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
+      plp.leftMargin = (int) (screenH * percents[i] / 100f * 1.9f);
+      splash.addView(petal, plp);
+      TranslateAnimation fall = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, 0f,
+        Animation.ABSOLUTE, -80 * dp, Animation.ABSOLUTE, screenH + 80 * dp);
+      fall.setDuration(4600 + i * 500);
+      fall.setStartOffset(i * 420);
+      fall.setRepeatCount(Animation.INFINITE);
+      fall.setInterpolator(new android.view.animation.LinearInterpolator());
+      petal.startAnimation(fall);
+      AlphaAnimation pa = new AlphaAnimation(0.35f, 1f);
+      pa.setDuration(1000);
+      pa.setStartOffset(i * 420);
+      pa.setRepeatMode(Animation.REVERSE);
+      pa.setRepeatCount(Animation.INFINITE);
+      petal.startAnimation(pa);
+    }
+
+    // --- 光环呼吸（logo 背后的白色光圈） ---
+    int ringSize = 170 * dp;
+    View ring = new View(this);
+    GradientDrawable rgd = new GradientDrawable();
+    rgd.setShape(GradientDrawable.OVAL);
+    rgd.setColor(Color.parseColor("#66FFFFFF"));
+    ring.setBackground(rgd);
+    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ringSize, ringSize);
+    rLp.gravity = Gravity.CENTER_HORIZONTAL;
+    splash.addView(ring, rLp);
+    AlphaAnimation ringPulse = new AlphaAnimation(0.25f, 0.7f);
+    ringPulse.setDuration(1300);
+    ringPulse.setRepeatMode(Animation.REVERSE);
+    ringPulse.setRepeatCount(Animation.INFINITE);
+    ring.startAnimation(ringPulse);
+
+    // --- logo：弹性放大入场 + 持续上下浮动 ---
+    int logoSize = 118 * dp;
+    final TextView logo = new TextView(this);
     logo.setText("梦");
-    logo.setTextColor(Color.parseColor("#E05580"));
-    logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
+    logo.setTextColor(Color.parseColor("#E0447E"));
+    logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 56);
     logo.setTypeface(Typeface.DEFAULT_BOLD);
     logo.setGravity(Gravity.CENTER);
     GradientDrawable lgd = new GradientDrawable();
     lgd.setShape(GradientDrawable.OVAL);
-    lgd.setColor(Color.parseColor("#FFFFFF"));
+    lgd.setColor(Color.WHITE);
     logo.setBackground(lgd);
     logo.setPadding(0, 0, 0, 0);
     LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
     logoLp.gravity = Gravity.CENTER_HORIZONTAL;
     splash.addView(logo, logoLp);
+    ScaleAnimation logoIn = new ScaleAnimation(0.25f, 1.12f, 0.25f, 1.0f,
+      Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+    logoIn.setDuration(850);
+    logoIn.setInterpolator(new OvershootInterpolator(1.8f));
+    logo.startAnimation(logoIn);
+    TranslateAnimation bob = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, 0f,
+      Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, -10 * dp);
+    bob.setDuration(1600);
+    bob.setRepeatMode(Animation.REVERSE);
+    bob.setRepeatCount(Animation.INFINITE);
+    bob.setStartOffset(900);
+    bob.setInterpolator(new AccelerateDecelerateInterpolator());
+    logo.startAnimation(bob);
 
-    TextView title = makeTv("小梦宝", 30, Color.WHITE);
+    // --- 标题：弹性入场 + 轻微脉动 ---
+    TextView title = makeTv("小梦宝", 34, Color.WHITE);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     title.setGravity(Gravity.CENTER);
+    title.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
     LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    tLp.topMargin = dp * 18;
+    tLp.topMargin = dp * 22;
     splash.addView(title, tLp);
+    ScaleAnimation titleIn = new ScaleAnimation(0.4f, 1.18f, 0.4f, 1.0f,
+      Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+    titleIn.setDuration(700);
+    titleIn.setStartOffset(500);
+    titleIn.setInterpolator(new OvershootInterpolator(2.2f));
+    title.startAnimation(titleIn);
+    AlphaAnimation titleAlpha = new AlphaAnimation(0f, 1f);
+    titleAlpha.setStartOffset(500);
+    titleAlpha.setDuration(400);
+    title.startAnimation(titleAlpha);
+    ScaleAnimation titlePulse = new ScaleAnimation(1f, 1.035f, 1f, 1.035f,
+      Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+    titlePulse.setDuration(1000);
+    titlePulse.setRepeatMode(Animation.REVERSE);
+    titlePulse.setRepeatCount(Animation.INFINITE);
+    titlePulse.setStartOffset(1200);
+    titlePulse.setInterpolator(new AccelerateDecelerateInterpolator());
+    title.startAnimation(titlePulse);
 
-    TextView sub = makeTv("造梦无双 · 单机日常助手", 13, Color.parseColor("#FFF3D6"));
+    // --- 副标题淡入 ---
+    TextView sub = makeTv("造梦无双 · 单机日常助手", 14, Color.parseColor("#FFF3D6"));
     sub.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    sLp.topMargin = dp * 6;
+    sLp.topMargin = dp * 8;
     splash.addView(sub, sLp);
+    AlphaAnimation subIn = new AlphaAnimation(0f, 1f);
+    subIn.setStartOffset(900);
+    subIn.setDuration(500);
+    sub.startAnimation(subIn);
 
-    tvSplashStatus = makeTv("正在唤醒游戏引擎…", 13, Color.WHITE);
+    // --- 进度条（弹性填充） ---
+    int barW = 190 * dp, barH = 9 * dp;
+    FrameLayout barBg = new FrameLayout(this);
+    GradientDrawable bgd = new GradientDrawable();
+    bgd.setShape(GradientDrawable.RECTANGLE);
+    bgd.setColor(Color.parseColor("#66FFFFFF"));
+    bgd.setCornerRadius(barH / 2f);
+    barBg.setBackground(bgd);
+    LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(barW, barH, Gravity.CENTER_HORIZONTAL);
+    barLp.topMargin = dp * 26;
+    splash.addView(barBg, barLp);
+    View barFill = new View(this);
+    GradientDrawable fd = new GradientDrawable();
+    fd.setShape(GradientDrawable.RECTANGLE);
+    fd.setColor(Color.parseColor("#FF7FB0"));
+    fd.setCornerRadius(barH / 2f);
+    barFill.setBackground(fd);
+    FrameLayout.LayoutParams fillLp = new FrameLayout.LayoutParams(0, barH, Gravity.LEFT | Gravity.TOP);
+    barBg.addView(barFill, fillLp);
+    ScaleAnimation barFillAnim = new ScaleAnimation(0f, 1f, 1f, 1f,
+      Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0.5f);
+    barFillAnim.setDuration(2400);
+    barFillAnim.setStartOffset(300);
+    barFillAnim.setInterpolator(new OvershootInterpolator(0.6f));
+    barFill.startAnimation(barFillAnim);
+
+    // --- 加载文案（三点滚动） ---
+    tvSplashStatus = makeTv("正在唤醒游戏引擎", 14, Color.WHITE);
     tvSplashStatus.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    stLp.topMargin = dp * 26;
+    stLp.topMargin = dp * 12;
     splash.addView(tvSplashStatus, stLp);
+    AlphaAnimation stIn = new AlphaAnimation(0f, 1f);
+    stIn.setStartOffset(1200);
+    stIn.setDuration(400);
+    tvSplashStatus.startAnimation(stIn);
+    final String[] dots = { "", ".", "..", "..." };
+    final int[] di = { 0 };
+    handler.postDelayed(new Runnable() { @Override public void run() {
+      if (splash != null && splash.getVisibility() == View.VISIBLE && tvSplashStatus != null) {
+        String cur = String.valueOf(tvSplashStatus.getText());
+        tvSplashStatus.setText(cur.substring(0, Math.max(0, cur.length() - 3)) + dots[di[0]]);
+        di[0] = (di[0] + 1) % 4;
+        handler.postDelayed(this, 400);
+      }
+    }}, 1700);
 
     root.addView(splash, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
@@ -1240,13 +1388,27 @@ public class MainActivity extends Activity {
     final long remain = 2500 - elapsed;
     handler.post(new Runnable() { @Override public void run() {
       if (remain > 0 && tvSplashStatus != null) {
-        tvSplashStatus.setText("马上就好…");
-        handler.postDelayed(new Runnable() { @Override public void run() {
-          if (splash != null) splash.setVisibility(View.GONE);
-        }}, remain);
-      } else if (splash != null) {
-        splash.setVisibility(View.GONE);
+        tvSplashStatus.setText("马上就好");
+        handler.postDelayed(new Runnable() { @Override public void run() { doHideSplash(); } }, remain);
+      } else {
+        doHideSplash();
       }
+    }});
+  }
+
+  private void doHideSplash() {
+    handler.post(new Runnable() { @Override public void run() {
+      if (splash == null || splash.getVisibility() != View.VISIBLE) return;
+      AlphaAnimation fadeOut = new AlphaAnimation(1f, 0f);
+      fadeOut.setDuration(450);
+      fadeOut.setAnimationListener(new Animation.AnimationListener() {
+        public void onAnimationStart(Animation a) {}
+        public void onAnimationRepeat(Animation a) {}
+        public void onAnimationEnd(Animation a) {
+          if (splash != null) splash.setVisibility(View.GONE);
+        }
+      });
+      splash.startAnimation(fadeOut);
     }});
   }
 

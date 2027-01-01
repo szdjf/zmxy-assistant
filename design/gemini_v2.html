@@ -362,6 +362,20 @@
       border: 1px solid rgba(87, 201, 161, 0.3);
     }
 
+    .limit-badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 10px;
+      background: var(--soft-pink);
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+    .limit-badge b {
+      color: var(--primary-dark-pink);
+      font-weight: 700;
+    }
+
     .state-tag.busy {
       background: var(--soft-pink);
       color: var(--primary-dark-pink);
@@ -1087,6 +1101,7 @@
       // 主线/推图
       {
         id: 'mainline',
+        limitK: null, limitTotal: null,
         name: '主线协议推关',
         group: 'mainline',
         icon: '🗺️',
@@ -1097,6 +1112,7 @@
       },
       {
         id: 'mainline_sweep',
+        limitK: '扫荡VIP免费', limitTotal: null,
         name: '主线速通扫荡',
         group: 'mainline',
         icon: '🧹',
@@ -1111,6 +1127,7 @@
       },
       {
         id: 'auto_fight_fast',
+        limitK: '自动战斗VIP免费', limitTotal: null,
         name: '快速战斗（挂机加速）',
         group: 'mainline',
         icon: '⚡',
@@ -1125,6 +1142,7 @@
       },
       {
         id: 'copy_fight',
+        limitK: '按关卡计次', limitTotal: null,
         name: '副本协议通关',
         group: 'mainline',
         icon: '⚔️',
@@ -1141,6 +1159,7 @@
       // 副本/挑战
       {
         id: 'rogue_clear',
+        limitK: '幻境', limitTotal: 3,
         name: '西行幻境（协议）',
         group: 'dungeon',
         icon: '🌀',
@@ -1157,6 +1176,7 @@
       },
       {
         id: 'kunlun_guard',
+        limitK: '守护昆仑', limitTotal: 1,
         name: '守护昆仑（按关选次数）',
         group: 'dungeon',
         icon: '🪶',
@@ -1168,6 +1188,7 @@
       },
       {
         id: 'linglong',
+        limitK: '玲珑塔', limitTotal: null,
         name: '玲珑宝塔（协议直通）',
         group: 'dungeon',
         icon: '🏯',
@@ -1186,6 +1207,7 @@
       // 日常/资源
       {
         id: 'mail_claim',
+        limitK: null, limitTotal: null,
         name: '邮件领取（手动补救）',
         group: 'daily',
         icon: '📬',
@@ -1196,6 +1218,7 @@
       },
       {
         id: 'quest_claim',
+        limitK: null, limitTotal: null,
         name: '任务奖励领取（手动补救）',
         group: 'daily',
         icon: '📜',
@@ -1206,6 +1229,7 @@
       },
       {
         id: 'sign_calendar',
+        limitK: null, limitTotal: null,
         name: '日历签到（手动补救）',
         group: 'daily',
         icon: '📅',
@@ -1216,6 +1240,7 @@
       },
       {
         id: 'sign_week',
+        limitK: null, limitTotal: null,
         name: '周签到（手动补救）',
         group: 'daily',
         icon: '🗓️',
@@ -1226,6 +1251,7 @@
       },
       {
         id: 'active_box',
+        limitK: null, limitTotal: null,
         name: '活跃度宝箱（手动补救）',
         group: 'daily',
         icon: '🎁',
@@ -1236,6 +1262,7 @@
       },
       {
         id: 'indulgence_free',
+        limitK: null, limitTotal: null,
         name: '每日免费礼包（手动补救）',
         group: 'daily',
         icon: '🍀',
@@ -1246,6 +1273,7 @@
       },
       {
         id: 'god_free',
+        limitK: null, limitTotal: null,
         name: '诸神免费礼（手动补救）',
         group: 'daily',
         icon: '⚡',
@@ -1256,6 +1284,7 @@
       },
       {
         id: 'league_donate',
+        limitK: null, limitTotal: null,
         name: '联盟捐献',
         group: 'daily',
         icon: '🤝',
@@ -1268,6 +1297,7 @@
       },
       {
         id: 'league_boss',
+        limitK: '联盟BOSS', limitTotal: 4,
         name: '联盟BOSS（协议）',
         group: 'daily',
         icon: '👹',
@@ -1281,6 +1311,7 @@
       },
       {
         id: 'ride_transport',
+        limitK: '押镖', limitTotal: null,
         name: '神骑速运（高档协议）',
         group: 'daily',
         icon: '🐎',
@@ -1295,6 +1326,7 @@
       },
       {
         id: 'wanted',
+        limitK: '悬赏', limitTotal: null,
         name: '悬赏任务（协议直通）',
         group: 'daily',
         icon: '🎯',
@@ -1313,6 +1345,7 @@
       // 竞技/PVP
       {
         id: 'pet_arena',
+        limitK: null, limitTotal: null,
         name: '斗宠竞技',
         group: 'pvp',
         icon: '🐾',
@@ -1326,6 +1359,7 @@
       },
       {
         id: 'arena',
+        limitK: null, limitTotal: null,
         name: '仙位竞技',
         group: 'pvp',
         icon: '🏆',
@@ -1339,6 +1373,7 @@
       },
       {
         id: 'pet_tower',
+        limitK: '万灵塔', limitTotal: null,
         name: '万灵塔',
         group: 'pvp',
         icon: '🗼',
@@ -1565,7 +1600,9 @@ function renderCards() {
 
     card.innerHTML =
       '<div class="card-header"><div class="card-title-group"><div class="card-icon">' + spec.icon + '</div><div>' +
-      '<div class="card-title">' + spec.name + '</div><div class="card-id">' + spec.id + '</div></div></div>' +
+      '<div class="card-title">' + spec.name + '</div><div class="card-id">' + spec.id + '</div></div>' +
+      (spec.limitK ? '<span class="limit-badge" id="limit-badge-' + spec.id + '">…</span>' : '') +
+      '</div>' +
       '<span class="state-tag' + (isRun ? ' busy' : '') + '">' + (isRun ? (uiPaused ? '已暂停' : '运行中') : '就绪') + '</span></div>' +
       '<div class="card-desc">' + spec.desc + '</div>' +
       bootFailBar +
@@ -1779,6 +1816,29 @@ function pollStatus() {
     }
     if (st.sundries && Array.isArray(st.sundries)) {
       document.getElementById('sundriesBox').innerHTML = st.sundries.map(it => '<span class="sundry-tag">' + it.k + ' <b>' + it.v + '</b></span>').join('');
+      // 各卡片「今日还剩 N/M 次」徽章
+      const sMap = {};
+      st.sundries.forEach(it => { sMap[it.k] = it; });
+      MODULE_SPECS.forEach(spec => {
+        if (!spec.limitK) return;
+        const el = document.getElementById('limit-badge-' + spec.id);
+        if (!el) return;
+        let html = '';
+        const it = sMap[spec.limitK];
+        if (it) {
+          const left = it.v;
+          const total = (spec.limitTotal != null) ? spec.limitTotal : it.total;
+          html = '今日还剩 <b>' + left + '</b>' + (total != null ? '/' + total : '') + ' 次';
+        } else if (spec.limitK === '扫荡VIP免费' || spec.limitK === '自动战斗VIP免费') {
+          const vipLeft = (sMap['自动战斗VIP免费'] && sMap['自动战斗VIP免费'].v) || '0';
+          html = 'VIP 免费 <b>' + vipLeft + '</b> 次';
+        } else if (spec.limitK === '按关卡计次') {
+          html = '按关卡计次';
+        } else {
+          html = '…';
+        }
+        el.innerHTML = html;
+      });
     }
     if (st.bootFailedIds && Array.isArray(st.bootFailedIds)) {
       const nextMap = {};

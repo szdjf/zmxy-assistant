@@ -685,7 +685,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.14\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.16\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -835,8 +835,8 @@ public class MainActivity extends Activity {
       "if(sc)walk(sc,0);" +
       "var acc=null;try{var r=dataMgr&&dataMgr.curRecord;if(r){var b1=0,b2=0,b3=0;try{b2=(ModelManager.getItemInBagByItemId(2)||{}).count||0;b3=(ModelManager.getItemInBagByItemId(3)||{}).count||0;}catch(e0){}var dq=r.danqiBag||{},dy=r.danyuanBag||{};acc={name:r.name||r.userName||'',lv:r.lv||r.level||0,spirit:b3||r.spirit||0,yuanbao:b2||r.bindMoney||0,money:r.money||0,leagueContribute:r.leagueContribute||0,danqi:(dq.itemCount||0)+'/'+(dq.limitCount||0),danyuan:(dy.itemCount||0)+'/'+(dy.limitCount||0)};}}catch(e){}" +
       "var s=dataMgr&&dataMgr.curRecord&&dataMgr.curRecord.sundries;" +
-      "var sd=[];if(s){var pairs=[['幻境','rogueLikeLimit'],['万灵塔','wanLingTaLimit'],['联盟BOSS','leagueBossLimit'],['押镖','rideTransportLimit'],['星宿','starHavocLimit'],['噩梦','nightmareLimit'],['玲珑塔','sacredTowerLimit'],['守护昆仑','klTowerLimit']];" +
-      "for(var i=0;i<pairs.length;i++){var v=s[pairs[i][1]];if(v!=null)sd.push({k:pairs[i][0],v:String(v)});}}" +
+      "var sd=[];if(s){var pairs=[['幻境','rogueLikeLimit',3],['万灵塔','wanLingTaLimit',null],['联盟BOSS','leagueBossLimit',4],['押镖','rideTransportLimit',null],['星宿','starHavocLimit',null],['噩梦','nightmareLimit',null],['玲珑塔','sacredTowerLimit',null],['守护昆仑','klTowerLimit',1],['悬赏','wantedRewardLimit',null],['自动战斗VIP免费','sweepVipNum',null]];" +
+      "for(var i=0;i<pairs.length;i++){var v=s[pairs[i][1]];if(v!=null)sd.push({k:pairs[i][0],v:String(v),total:(pairs[i][2]==null?null:pairs[i][2])});}}" +
       "var mods=(window.__ZM_ENGINE__&&window.__ZM_ENGINE__.modules)?window.__ZM_ENGINE__.modules:[];" +
       "var arr=[];for(var i=0;i<mods.length;i++){var m=mods[i];if(m&&m.ready!==false)arr.push({id:m.id,name:m.name||m.id,group:m.group||'',ready:true});}" +
       "var rt=null;try{rt={limit:ModelManager.getStageFightCout(StageTypeRide()),max:RidePetManager.getRideTransportLimitMax(),rideNum:(RidePetManager.getRideTransportFight()||[]).length};}catch(e){}" +

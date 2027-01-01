@@ -22,7 +22,9 @@ const ZIPALIGN = path.join(BT, 'zipalign' + (process.platform === 'win32' ? '.ex
 const D8_JAR = path.join(BT, 'lib', 'd8.jar');
 const APKSIGNER_JAR = path.join(BT, 'lib', 'apksigner.jar');
 
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
+// 把最新引擎打包进 assets（单机版在手机本地注入）
+fs.copyFileSync(path.join(HERE, '..', 'zmxy_assistant_ext', 'inject', 'bot_bundle.js'), path.join(HERE, 'assets', 'bot_bundle.js'));
 const BUILD = path.join(HERE, 'build');
 const OUT = path.join(HERE, 'dist');
 const KS = path.join(HERE, 'keystore', 'debug.jks');
@@ -54,7 +56,7 @@ run('aapt2 link', AAPT2, [
   '--manifest', path.join(HERE, 'AndroidManifest.xml'),
   '-R', path.join(BUILD, 'res.zip'),
   '--java', path.join(BUILD, 'gen'),
-  '-A', path.join(HERE, 'assets'),
+  '-A', path.join(HERE, 'assets').replace(/\\/g, '/'),
   '--auto-add-overlay',
 ]);
 

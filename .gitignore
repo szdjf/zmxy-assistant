@@ -11,5 +11,13 @@ reference/
 # Android 构建中间产物 / 本地调试签名
 android/build/
 android/keystore/
-# 截图产物
+# 截图 / 调试产物
 design/*.png
+design/gemini.key
+tmp/
+shots/
+# 构建生成物（node build_ext.mjs / make_v2_html.mjs / build.mjs 产出）
+zmxy_assistant_ext/inject/bot_bundle.js
+android/assets/index.html
+android/assets/bot_bundle.js
+android/assets/splash.html

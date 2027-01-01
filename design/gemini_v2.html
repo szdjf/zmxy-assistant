@@ -1,0 +1,2131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>小梦宝 v2 控制台</title>
+  <style>
+    @font-face {
+      font-family: 'ZCOOLKuaiLe';
+      src: url('fonts/ZCOOLKuaiLe-Regular.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg-page: #FFF4F0;
+      --bg-card: #FFFFFF;
+      --primary-pink: #FF8FB1;
+      --primary-pink-hover: #FF709B;
+      --primary-dark-pink: #FF5285;
+      --soft-pink: #FFE5EC;
+      --mint: #57C9A1;
+      --mint-bg: #E6F8F2;
+      --yellow: #FFB84D;
+      --yellow-bg: #FFF5E5;
+      --text-main: #4A3A45;
+      --text-muted: #9E8C98;
+      --border-color: #FFE0E9;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+      --shadow-card: 0 8px 24px rgba(255, 143, 177, 0.12);
+      --shadow-btn: 0 6px 16px rgba(255, 143, 177, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'ZCOOLKuaiLe', -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding-bottom: calc(90px + env(safe-area-inset-bottom));
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* 顶部 App Header */
+    .header {
+      padding: 16px 16px 12px;
+      background: linear-gradient(180deg, #FFFFFF 0%, rgba(255, 244, 240, 0.95) 100%);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+      border-bottom: 2px dashed var(--soft-pink);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-svg {
+      width: 44px;
+      height: 44px;
+      filter: drop-shadow(0 4px 6px rgba(255, 143, 177, 0.3));
+      animation: bounce 3s infinite ease-in-out;
+    }
+
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    .brand-text h1 {
+      font-size: 24px;
+      color: var(--primary-dark-pink);
+      line-height: 1.1;
+      letter-spacing: 0.5px;
+    }
+
+    .brand-text span {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .status-badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: #FFF;
+      border: 1.5px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .badge.active .badge-dot {
+      background: var(--mint);
+      box-shadow: 0 0 6px var(--mint);
+      animation: pulse-dot 1.5s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* 账号面板 */
+    .account-card {
+      margin: 12px 16px 8px;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-card);
+      border: 2px solid #FFF;
+    }
+
+    .user-main {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      border-bottom: 1px dashed var(--soft-pink);
+      padding-bottom: 6px;
+    }
+
+    .user-name {
+      font-size: 18px;
+      color: var(--primary-dark-pink);
+    }
+
+    .user-lv {
+      font-size: 13px;
+      background: var(--soft-pink);
+      padding: 2px 8px;
+      border-radius: 10px;
+      color: var(--primary-dark-pink);
+      margin-left: 6px;
+    }
+
+    .account-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px 10px;
+      font-size: 13px;
+    }
+
+    .stat-item {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .stat-item .val {
+      color: var(--primary-dark-pink);
+      font-weight: bold;
+    }
+
+    .sundries-list {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #FFF4F0;
+    }
+
+    .sundry-tag {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      background: var(--soft-pink);
+      color: var(--primary-dark-pink);
+      border: 1px solid rgba(255, 143, 177, 0.3);
+    }
+
+    /* 全局运行状态指示条 */
+    .global-runner-bar {
+      margin: 8px 16px;
+      background: linear-gradient(135deg, var(--primary-pink), var(--primary-dark-pink));
+      color: #FFF;
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 6px 16px rgba(255, 82, 133, 0.3);
+      animation: breathe-bg 2s infinite alternate;
+    }
+
+    @keyframes breathe-bg {
+      0% { opacity: 0.95; transform: scale(0.99); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .runner-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .runner-icon {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #FFF;
+      box-shadow: 0 0 8px #FFF;
+      animation: pulse-dot 1s infinite;
+    }
+
+    .runner-text {
+      font-size: 14px;
+    }
+
+    .runner-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      padding: 4px 10px;
+      border-radius: 12px;
+      border: none;
+      background: rgba(255, 255, 255, 0.25);
+      color: #FFF;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    .mini-btn:active { transform: scale(0.95); }
+
+    /* Nav Tabs */
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 8px 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-tabs::-webkit-scrollbar { display: none; }
+
+    .tab-btn {
+      flex-shrink: 0;
+      padding: 8px 16px;
+      border-radius: 20px;
+      border: 2px solid #FFF;
+      background: rgba(255, 255, 255, 0.6);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn.active {
+      background: var(--primary-pink);
+      color: #FFF;
+      border-color: var(--primary-pink);
+      box-shadow: 0 4px 12px rgba(255, 143, 177, 0.4);
+    }
+
+    /* Module List & Cards */
+    .modules-container {
+      padding: 8px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .module-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      border: 2px solid #FFF;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .module-card.running {
+      border: 2px solid var(--primary-pink);
+      background: linear-gradient(180deg, #FFFFFF 0%, #FFF5F7 100%);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 6px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--soft-pink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      color: var(--primary-dark-pink);
+    }
+
+    .card-title {
+      font-size: 17px;
+      color: var(--text-main);
+    }
+
+    .card-id {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .state-tag {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 10px;
+      background: var(--mint-bg);
+      color: var(--mint);
+      border: 1px solid rgba(87, 201, 161, 0.3);
+    }
+
+    .state-tag.busy {
+      background: var(--soft-pink);
+      color: var(--primary-dark-pink);
+      border-color: var(--primary-pink);
+      animation: pulse-dot 1s infinite;
+    }
+
+    .card-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+
+    /* Params Details / Accordion */
+    details    .auto-strategy-bar {
+      margin: -4px 0 10px 0;
+      padding: 6px 10px;
+      border-radius: var(--radius-md);
+      background: var(--bg-page);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+    .no-param-unified {
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-page);
+      border: 1px dashed var(--border-color);
+      color: var(--text-muted);
+      font-size: 12px;
+      text-align: center;
+    }
+.params-accordion {
+      margin-bottom: 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-page);
+      border: 1px dashed var(--border-color);
+      overflow: hidden;
+    }
+
+    summary.params-summary {
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--text-main);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    summary.params-summary::-webkit-details-marker { display: none; }
+    summary.params-summary::after {
+      content: '▼';
+      font-size: 10px;
+      color: var(--primary-pink);
+      transition: transform 0.2s;
+    }
+    details[open] summary.params-summary::after {
+      transform: rotate(180deg);
+    }
+
+    .params-body {
+      padding: 10px 12px;
+      border-top: 1px dashed var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .form-group {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .form-label {
+      font-size: 12px;
+      color: var(--text-main);
+    }
+    .form-label span {
+      display: block;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .form-control {
+      width: 110px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-color);
+      background: #FFF;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text-main);
+      outline: none;
+      text-align: right;
+    }
+    .form-control:focus {
+      border-color: var(--primary-pink);
+    }
+
+    /* Cute Toggle Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #E2D9DC;
+      transition: .3s;
+      border-radius: 24px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .3s;
+      border-radius: 50%;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+    }
+    input:checked + .slider {
+      background-color: var(--mint);
+    }
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Card Action Buttons */
+    .card-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-run {
+      flex: 1;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: linear-gradient(135deg, var(--primary-pink) 0%, var(--primary-dark-pink) 100%);
+      color: #FFF;
+      font-family: inherit;
+      font-size: 16px;
+      cursor: pointer;
+      box-shadow: var(--shadow-btn);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease;
+    }
+    .btn-run:active { transform: scale(0.97); }
+
+    .btn-stop {
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: #FF6B6B;
+      color: #FFF;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255, 107, 107, 0.3);
+    }
+
+    .btn-pause {
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--yellow);
+      color: #FFF;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255, 184, 77, 0.3);
+    }
+
+    /* Fixed Bottom Dock */
+    .bottom-dock {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      pointer-events: none;
+      z-index: 30;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .log-trigger-btn {
+      pointer-events: auto;
+      padding: 10px 20px;
+      border-radius: 30px;
+      background: var(--text-main);
+      color: #FFF;
+      border: 2px solid #FFF;
+      font-family: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Log Drawer Overlay */
+    .drawer-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(74, 58, 69, 0.4);
+      backdrop-filter: blur(4px);
+      z-index: 40;
+      display: opacity;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    .drawer-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-content {
+      position: fixed;
+      left: 50%;
+      bottom: 0;
+      transform: translate(-50%, 100%);
+      width: 100%;
+      max-width: 480px;
+      height: 70vh;
+      background: var(--bg-card);
+      border-radius: 28px 28px 0 0;
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.15);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .drawer-overlay.open + .drawer-content,
+    .drawer-content.open {
+      transform: translate(-50%, 0);
+    }
+
+    .drawer-header {
+      padding: 16px 20px;
+      border-bottom: 1px dashed var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-title {
+      font-size: 18px;
+      color: var(--primary-dark-pink);
+    }
+
+    .close-btn {
+      background: var(--soft-pink);
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      color: var(--primary-dark-pink);
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rt-status-bar {
+      margin: 4px 0 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #FFF0F5 0%, #FFF9E8 100%);
+      border: 1px solid #F7C9DA;
+      font-size: 12.5px;
+      color: #5A3E4C;
+      line-height: 1.6;
+    }
+    .rt-status-bar b { color: #E04E7B; font-size: 14px; }
+    .rt-status-bar .ok-num { color: #1E8E3E; font-weight: 700; font-size: 14px; }
+    .log-tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px 0;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .log-tab {
+      flex: 1;
+      background: transparent;
+      border: none;
+      padding: 10px 6px 11px;
+      font-size: 13px;
+      color: var(--text-muted);
+      border-bottom: 3px solid transparent;
+      border-radius: 8px 8px 0 0;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .log-tab.active {
+      color: var(--primary-dark-pink);
+      font-weight: 700;
+      border-bottom-color: var(--primary-pink);
+      background: var(--soft-pink);
+    }
+    .log-copy-btn {
+      background: var(--soft-pink);
+      color: var(--primary-dark-pink);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 5px 10px;
+      font-size: 11px;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+    .log-pane { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+    .nice-log-item {
+      font-size: 13px;
+      line-height: 1.6;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--bg-page);
+      color: var(--text-main);
+      word-break: break-word;
+    }
+    .nice-log-item.good { background: #EEF9F0; border-left: 3px solid #43A047; }
+    .nice-log-item.bad { background: #FFF0F2; border-left: 3px solid #EF5350; }
+    .nice-log-item.head { background: #FFF0F5; border-left: 3px solid var(--primary-pink); font-weight: 600; }
+    .nice-log-item .time { color: #B097A2; font-size: 11px; margin-right: 6px; font-weight: normal; }
+    .raw-log-item {
+      font-family: monospace, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: #F6F3F5;
+      color: #5A4B52;
+      word-break: break-all;
+    }
+    .raw-tip {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--bg-page);
+      padding: 9px 11px;
+      border-radius: 8px;
+      line-height: 1.5;
+    }
+    .reward-wall {
+      background: #FFFBF0;
+      border: 1px solid #F3D9A4;
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      margin-bottom: 10px;
+    }
+    .reward-wall-title { font-size: 13px; font-weight: 700; color: #A86A00; margin-bottom: 8px; }
+    .reward-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .reward-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #fff;
+      border: 1px solid #E5D8CE;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: var(--text-main);
+    }
+    .reward-qtag {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #F5F2F3;
+    }
+
+    .log-item {
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--bg-page);
+      word-break: break-all;
+    }
+
+    .log-item .time {
+      color: var(--text-muted);
+      margin-right: 6px;
+    }
+
+    .last-result-card {
+      background: var(--mint-bg);
+      border: 1px solid var(--mint);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+    .last-result-title {
+      font-size: 13px;
+      color: var(--mint);
+      margin-bottom: 4px;
+    }
+
+    .demo-banner {
+      background: var(--yellow-bg);
+      color: var(--yellow);
+      font-size: 11px;
+      text-align: center;
+      padding: 4px;
+      border-bottom: 1px solid rgba(255, 184, 77, 0.2);
+    }
+
+    /* ===== v2.1 进度条 / 完成提示 / 简洁日志 / 未解锁置灰 ===== */
+    .global-runner-bar {
+      position: sticky; top: 0; z-index: 35;
+      flex-direction: column; align-items: stretch;
+      background: #FFFFFF; color: var(--text-main);
+      border: 1.5px solid #FF8FB1; border-radius: 14px;
+      box-shadow: 0 6px 20px rgba(224, 78, 123, 0.14);
+      animation: none; margin: 8px 16px; padding: 11px 14px;
+      display: block;
+    }
+    .global-runner-bar.done { background: #F2FBF4; border-color: #66BB6A; box-shadow: 0 6px 20px rgba(67, 160, 71, 0.15); }
+    .global-runner-bar.warn { background: #FFFBEB; border-color: #F0B44D; }
+    .gr-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+    .gr-title { font-size: 14px; font-weight: 700; color: #4A3A45; display: flex; align-items: center; gap: 7px; }
+    .gr-dot { width: 9px; height: 9px; border-radius: 50%; background: #E04E7B; animation: pulse-dot 1s infinite; display: inline-block; }
+    .done .gr-dot { background: #43A047; animation: none; }
+    .warn .gr-dot { background: #E0A030; animation: none; }
+    .gr-pct { font-size: 14px; font-weight: 800; color: #E04E7B; white-space: nowrap; }
+    .done .gr-pct { color: #2E7D32; }
+    .warn .gr-pct { color: #B77900; }
+    .gr-track { width: 100%; height: 9px; border-radius: 6px; background: #F6E4EB; overflow: hidden; position: relative; }
+    .gr-fill { height: 100%; width: 0%; border-radius: 6px; background: linear-gradient(90deg, #FF8FB1, #E04E7B); transition: width 0.35s ease; }
+    .done .gr-fill { background: linear-gradient(90deg, #66BB6A, #43A047); }
+    .warn .gr-fill { background: #E0A030; }
+    .gr-fill.indet { width: 38% !important; animation: grSlide 1.15s ease-in-out infinite; }
+    @keyframes grSlide { 0% { margin-left: 0; } 50% { margin-left: 62%; } 100% { margin-left: 0; } }
+    .gr-sub { font-size: 12px; color: #6E5562; line-height: 1.45; margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .gr-sub .lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gr-sub .time { flex-shrink: 0; color: #9B8290; }
+    .gr-btns { display: flex; gap: 7px; margin-top: 9px; }
+    .gr-btn { flex: 1; padding: 7px 8px; border-radius: 9px; border: 1px solid #F2C9D8; background: #FFF5F8; color: #D63F6E; font-size: 12px; font-family: inherit; cursor: pointer; text-align: center; font-weight: 600; }
+    .gr-btn.ghost { background: #FFFFFF; color: #6E5562; border-color: #E6DCE1; }
+    .gr-btn.danger { background: #FFEBEE; color: #D32F2F; border-color: #FFCDD2; flex: 0.7; }
+    .global-runner-bar.done .gr-btn.main-btn { background: #43A047; color: #FFFFFF; border-color: #43A047; }
+
+    .card-prog { margin: 4px 0 10px; padding: 9px 11px; border-radius: 10px; background: #FFF6FA; border: 1px solid #F7CFE0; }
+    .card-prog-top { display: flex; justify-content: space-between; font-size: 12px; color: #B03763; font-weight: 700; margin-bottom: 5px; }
+    .card-prog-track { height: 7px; background: #F6DCE6; border-radius: 5px; overflow: hidden; }
+    .card-prog-fill { height: 100%; background: linear-gradient(90deg, #FF8FB1, #E04E7B); border-radius: 4px; transition: width 0.3s ease; }
+    .card-prog-label { font-size: 11.5px; color: #6E5562; margin-top: 5px; line-height: 1.4; }
+
+    #drawerProgBox { padding: 0 16px; background: var(--bg-card); }
+    .dp-card { margin: 10px 0 2px; padding: 9px 11px; border-radius: 10px; background: #FFF6FA; border: 1px solid #F7CFE0; }
+    .dp-card.done { background: #F2FBF4; border-color: #A5D6A7; }
+    .dp-card.warn { background: #FFFBEB; border-color: #F0B44D; }
+    .dp-top { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; color: #B03763; margin-bottom: 5px; }
+    .dp-card.done .dp-top { color: #2E7D32; }
+    .dp-card.warn .dp-top { color: #B77900; }
+    .dp-track { height: 7px; background: #F6DCE6; border-radius: 5px; overflow: hidden; }
+    .dp-fill { height: 100%; background: linear-gradient(90deg, #FF8FB1, #E04E7B); transition: width 0.3s ease; }
+    .dp-sub { font-size: 11.5px; color: #6E5562; margin-top: 5px; line-height: 1.4; }
+
+    .drawer-head-right { display: flex; align-items: center; gap: 7px; }
+    .btn-clear-logs { background: #FFFFFF; color: #B04A5A; border: 1px solid #F2B8C4; border-radius: 16px; padding: 6px 11px; font-size: 12px; font-family: inherit; cursor: pointer; font-weight: 600; }
+    .btn-collapse-txt { background: var(--soft-pink); border: none; border-radius: 16px; padding: 6px 12px; font-size: 12px; font-family: inherit; cursor: pointer; font-weight: 700; color: var(--primary-dark-pink); }
+    .form-control.select-stage option:disabled { color: #B9ACB2 !important; }
+    .unlock-hint, .unlock-sub { font-size: 11px; color: #9A828D; font-weight: normal; }
+    .unlock-sub { margin-top: 4px; line-height: 1.35; }
+    .nice-log-item { padding: 6px 10px; font-size: 12.5px; line-height: 1.5; }
+    .nice-empty { text-align: center; color: #B097A2; font-size: 12.5px; padding: 26px 0 18px; }
+    .toast-msg { position: fixed; left: 50%; bottom: 98px; transform: translateX(-50%); background: rgba(60, 45, 52, 0.92); color: #FFF; padding: 8px 16px; border-radius: 20px; font-size: 13px; z-index: 99; pointer-events: none; white-space: nowrap; }
+    #nicePane { gap: 2px !important; background: transparent !important; }
+    #logList { gap: 2px !important; padding-top: 0 !important; background: transparent !important; }
+    .plain-log-item, .plain-log-item.head {
+      background: transparent !important;
+      background-color: transparent !important;
+      border: none !important;
+      border-left: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 2px 2px !important;
+      margin: 0 !important;
+      font-size: 13px !important;
+      line-height: 1.65 !important;
+      color: var(--text-main) !important;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .plain-log-item.head { font-weight: 600 !important; margin-top: 6px !important; }
+    .plain-log-item.plain-title { font-weight: 700 !important; margin-top: 8px !important; font-size: 12.5px !important; white-space: nowrap !important; }
+  </style>
+</head>
+<body>
+
+  <div id="demoBanner" class="demo-banner" style="display:none;">
+    ⚠️ 当前处于纯浏览器演示模式 (未检测到 window.__ZM_APP__)
+  </div>
+
+  <!-- 顶部 Header -->
+  <header class="header">
+    <div class="brand-row">
+      <div class="brand-title">
+        <!-- 粉色团子吉祥物 SVG -->
+        <svg class="logo-svg" viewBox="0 0 64 64" fill="none">
+          <circle cx="32" cy="34" r="26" fill="#FF8FB1"/>
+          <circle cx="32" cy="34" r="23" fill="#FFFFFF"/>
+          <ellipse cx="21" cy="36" rx="4" ry="2.5" fill="#FFB4C8"/>
+          <ellipse cx="43" cy="36" rx="4" ry="2.5" fill="#FFB4C8"/>
+          <circle cx="23" cy="30" r="2.5" fill="#4A3A45"/>
+          <circle cx="41" cy="30" r="2.5" fill="#4A3A45"/>
+          <path d="M28 35C29.5 37 30.5 37 32 35C33.5 37 34.5 37 36 35" stroke="#4A3A45" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <div class="brand-text">
+          <h1>小梦宝</h1>
+          <span>造梦无双 · 手机控制台 <b id="engineVer">v0.5.11</b></span>
+        </div>
+      </div>
+    </div>
+    <div class="status-badges">
+      <div class="badge active" id="badgeApp"><span class="badge-dot"></span><span id="txtApp">执行器在线</span></div>
+      <div class="badge active" id="badgeEngine"><span class="badge-dot"></span><span id="txtEngine">引擎就绪</span></div>
+      <div class="badge active" id="badgeCity"><span class="badge-dot"></span><span id="txtCity">主城内</span></div>
+    </div>
+  </header>
+
+  <!-- 账号面板 -->
+  <section class="account-card">
+    <div class="user-main">
+      <div>
+        <span class="user-name" id="accName">saob张博</span>
+        <span class="user-lv" id="accLv">Lv.137</span>
+      </div>
+    </div>
+    <div class="account-stats">
+      <div class="stat-item">灵魂 <span class="val" id="accSpirit">--</span></div>
+      <div class="stat-item">元宝 <span class="val" id="accYuanbao">--</span></div>
+      <div class="stat-item">点券 <span class="val" id="accMoney">--</span></div>
+      <div class="stat-item">贡献 <span class="val" id="accLeague">--</span></div>
+      <div class="stat-item">丹气 <span class="val" id="accDanqi">--</span></div>
+      <div class="stat-item">丹元 <span class="val" id="accDanyuan">--</span></div>
+    </div>
+    <div class="sundries-list" id="sundriesBox">
+      <!-- 动态填充 sundries -->
+    </div>
+  </section>
+
+  <!-- 全局运行进度条 + 完成提示条（吸顶常驻） -->
+  <div class="global-runner-bar" id="globalRunner" style="display:none;"></div>
+
+  <!-- Nav Tabs -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="switchTab('all')">全部</button>
+    <button class="tab-btn" onclick="switchTab('mainline')">主线 · 推图</button>
+    <button class="tab-btn" onclick="switchTab('dungeon')">副本 · 挑战</button>
+    <button class="tab-btn" onclick="switchTab('daily')">日常 · 资源</button>
+    <button class="tab-btn" onclick="switchTab('pvp')">竞技 · PVP</button>
+  </nav>
+
+  <!-- 模块卡片容器 -->
+  <main class="modules-container" id="modulesContainer">
+    <!-- JS 动态渲染卡片 -->
+  </main>
+
+  <!-- 底部固定 Floating 按钮 -->
+  <div class="bottom-dock">
+    <button class="log-trigger-btn" onclick="openLogDrawer()">
+      <span>📋 日志</span>
+      <span id="logBadgeCount" style="background:var(--primary-pink); padding:2px 6px; border-radius:10px; font-size:11px;">0</span>
+    </button>
+  </div>
+
+  <!-- 日志 Slide-up 抽屉 -->
+  <div class="drawer-overlay" id="drawerOverlay" onclick="closeLogDrawer()"></div>
+  <div class="drawer-content" id="drawerContent">
+    <div class="drawer-header">
+      <div class="drawer-title">运行日志</div>
+      <div class="drawer-head-right">
+        <button class="btn-clear-logs" onclick="clearAllLogs()">清空日志</button>
+        <button class="btn-collapse-txt" onclick="closeLogDrawer()">收起</button>
+      </div>
+    </div>
+    <div class="log-tabs-bar">
+      <button class="log-tab active" id="tabBtnNice" onclick="switchLogTab('nice')">运行日志</button>
+      <button class="log-tab" id="tabBtnRaw" onclick="switchLogTab('raw')">原版日志</button>
+      <button class="log-copy-btn" id="rawCopyBtn" style="display:none;" onclick="copyRawLogs(this)">复制日志</button>
+    </div>
+    <div id="drawerProgBox"></div>
+    <div class="drawer-body" id="logBody">
+      <div class="log-pane" id="nicePane">
+        <div id="lastResultBox"></div>
+        <div id="rewardWallBox"></div>
+        <div class="log-pane" id="logList"></div>
+      </div>
+      <div class="log-pane" id="rawPane" style="display:none;">
+        <div class="raw-tip">这里存放完整的协议原始回包（JSON 等调试信息），日常不用看；遇到异常时可点右上角「复制日志」反馈。</div>
+        <div class="log-pane" id="rawLogList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- 1. Mock Bridge (演示模式 fallback) ---
+    if (!window.__ZM_APP__) {
+      document.getElementById('demoBanner').style.display = 'block';
+      let mockRunning = '';
+      let mockPaused = false;
+      let mockLogs = [
+        { i: 1, t: Date.now() - 5000, line: '初始化引擎框架 v0.5.11...' },
+        { i: 2, t: Date.now() - 3000, line: '进入游戏主城，协议接口准备就绪' }
+      ];
+      let logSeq = 2;
+
+      window.__ZM_APP__ = {
+        status: function() {
+          return Promise.resolve({
+            ok: true,
+            engine: '0.5.11',
+            inCity: true,
+            paused: mockPaused,
+            running: mockRunning,
+            startedAt: mockRunning ? Date.now() - 12000 : 0,
+            account: {
+              name: 'saob张博',
+              lv: 137,
+              money: '245万',
+              bindMoney: '1850',
+              leagueContribute: '1200',
+              danqi: 8,
+              danyuan: 3
+            },
+            sundries: [
+              { k: '幻境', v: '3' },
+              { k: '万灵塔', v: '4' },
+              { k: '联盟BOSS', v: '4' },
+              { k: '押镖', v: '6' },
+              { k: '星宿', v: '1' }
+            ]
+          });
+        },
+        run: function(id, opts) {
+          mockRunning = id;
+          mockPaused = false;
+          logSeq++;
+          mockLogs.push({ i: logSeq, t: Date.now(), line: '启动模块 [' + id + '] 参数: ' + JSON.stringify(opts) });
+          return Promise.resolve({ ok: true });
+        },
+        stop: function() {
+          if (mockRunning) {
+            logSeq++;
+            mockLogs.push({ i: logSeq, t: Date.now(), line: '手动停止模块 [' + mockRunning + ']' });
+          }
+          mockRunning = '';
+          mockPaused = false;
+          return Promise.resolve({ ok: true });
+        },
+        pause: function() {
+          mockPaused = true;
+          logSeq++;
+          mockLogs.push({ i: logSeq, t: Date.now(), line: '暂停运行' });
+          return Promise.resolve({ ok: true });
+        },
+        resume: function() {
+          mockPaused = false;
+          logSeq++;
+          mockLogs.push({ i: logSeq, t: Date.now(), line: '恢复运行' });
+          return Promise.resolve({ ok: true });
+        },
+        logs: function(since) {
+          if (mockRunning && Math.random() > 0.6) {
+            logSeq++;
+            mockLogs.push({ i: logSeq, t: Date.now(), line: '执行中... 正在发送协议包 [' + mockRunning + ']' });
+          }
+          let filtered = mockLogs.filter(l => l.i > since);
+          return Promise.resolve({
+            seq: logSeq,
+            state: mockRunning ? 'running' : 'idle',
+            running: mockRunning,
+            paused: mockPaused,
+            moduleId: mockRunning,
+            startedAt: mockRunning ? Date.now() - 12000 : 0,
+            logs: filtered,
+            summaryText: mockRunning ? '' : '✅ 演示模块已完成',
+            rewards: [],
+            last: mockRunning ? null : { ok: true, data: '上次任务成功完成' }
+          });
+        },
+        clearLogs: function() {
+          mockLogs = [];
+          return Promise.resolve({ ok: true, seq: logSeq, rawSeq: 0 });
+        }
+      };
+    }
+
+    // --- 2. 标准模块配置清单（全卡片统一规范：只留选关下拉 + 消耗次数下拉；档位/门/房间/模式全部由引擎按利益最大化自动执行） ---
+    const MODULE_SPECS = [
+      // 主线/推图
+      {
+        id: 'mainline',
+        name: '主线协议推关',
+        group: 'mainline',
+        icon: '🗺️',
+        desc: '从起始关往后一口气推完当前能打的主线，遇到等级门槛自动停',
+        params: [
+          { key: 'stageId', label: '选择关卡', type: 'stage', default: '', allowEmpty: true, blankLabel: '当前进度（自动往后推到底）' }
+        ]
+      },
+      {
+        id: 'mainline_sweep',
+        name: '主线速通扫荡',
+        group: 'mainline',
+        icon: '🧹',
+        desc: '官方速通协议毫秒结算（需已通关且战力达标），固定 0 速通券上限',
+        params: [
+          { key: 'stageId', label: '选择关卡', type: 'stage', default: '', allowEmpty: true, blankLabel: '当前主线关（自动）' },
+          { key: 'times', label: '消耗次数', type: 'select', default: 10, options: [
+            { value: 10, label: '打满免费次数（不花速通券）' }, { value: 3, label: '最多 3 次（不花速通券）' },
+            { value: 2, label: '最多 2 次（不花速通券）' }, { value: 1, label: '1 次（试一下）' }
+          ] }
+        ]
+      },
+      {
+        id: 'auto_fight_fast',
+        name: '快速战斗（挂机加速）',
+        group: 'mainline',
+        icon: '⚡',
+        desc: '官方挂机加速跳过整场比赛，固定不花速通券、自动领取奖励',
+        params: [
+          { key: 'stageId', label: '选择关卡', type: 'stage', default: '', allowEmpty: true, blankLabel: '当前主线关（自动）' },
+          { key: 'times', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '打满今日 VIP 免费加速次数' }, { value: 1, label: '1 场（VIP 免费）' },
+            { value: 3, label: '最多 3 场（VIP 免费）' }, { value: 5, label: '最多 5 场（VIP 免费）' }
+          ] }
+        ]
+      },
+      {
+        id: 'copy_fight',
+        name: '副本协议通关',
+        group: 'mainline',
+        icon: '⚔️',
+        desc: '选关卡中文名纯协议拿全部掉落，自动检查活力（噩梦次数 0 自动停）',
+        params: [
+          { key: 'stageId', label: '选择关卡', type: 'stage', default: 990101, allowEmpty: true, blankLabel: '当前主线关（自动）' },
+          { key: 'maxCount', label: '消耗次数', type: 'select', default: 3, options: [
+            { value: 1, label: '1 次（试一下）' }, { value: 3, label: '3 次' },
+            { value: 5, label: '5 次' }, { value: 10, label: '10 次（免费次数 0 自动停）' }
+          ] }
+        ]
+      },
+
+      // 副本/挑战
+      {
+        id: 'rogue_clear',
+        name: '西行幻境（协议）',
+        group: 'dungeon',
+        icon: '🌀',
+        desc: '三层主线打到底，只进产丹气（内丹）和丹元的门，其余带不出奖励的门直接跳过，次数 0 自动停',
+        strategy: '只进产丹气（内丹）和丹元的门：主线丹气箱、BOSS丹气/丹元宝箱照常拾取，隐藏宝箱房等产丹门才进；宝藏多选一、普通金宝箱、挑战、商店、事件门等奖励带不出去的门一律不进，局内道具也一律不捡，次数 0 自动停',
+        params: [
+          { key: 'stageId', label: '选择关卡', type: 'stage', stageGroup: '西行幻境', default: 1010 },
+          { key: 'times', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '打满今日免费次数（每局扣 3 点次数）' },
+            { value: 1, label: '只打 1 局（耗 3 点免费次数）' },
+            { value: 2, label: '打 2 局（耗 6 点免费次数）' }
+          ] }
+        ]
+      },
+      {
+        id: 'kunlun_guard',
+        name: '守护昆仑（按关选次数）',
+        group: 'dungeon',
+        icon: '🪶',
+        desc: '守卫昆仑山翅膀材料副本：每一关单独选次数，直接标出掉落羽丝，未解锁置灰，次数用完自动停',
+        strategy: '不同羽毛升阶消耗不同羽丝：蓝凫/紫燕/金鹓/彤鹤/赤乌羽丝分属 5 组关卡。每关默认「0 次（不打）」，只打你主动选次数的关卡；只消耗已有免费奖励次数（klTowerLimit），剩 0 次立即干净停，绝不花点券或道具买次数、也不 0 奖励空刷；关卡未达到解锁等级自动拒绝执行。',
+        params: [
+          { key: 'stageTimes', label: '各关卡挑战次数', type: 'kunlunTimes', hint: '（下拉名称已附本关主打羽丝，选 0 次就不打这关）' }
+        ]
+      },
+      {
+        id: 'linglong',
+        name: '玲珑宝塔（协议直通）',
+        group: 'dungeon',
+        icon: '🏯',
+        desc: '自动选最高已开放奖励档、攒满积分舍利直接满档结算，不用管进哪个门',
+        statusKey: 'sacredTower',
+        params: [
+          { key: 'times', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '打满今日免费次数（剩几次打几次）' },
+            { value: 1, label: '只消耗 1 次免费次数' },
+            { value: 2, label: '只消耗 2 次免费次数' },
+            { value: 3, label: '只消耗 3 次免费次数' }
+          ] }
+        ]
+      },
+
+      // 日常/资源
+      {
+        id: 'mail_claim',
+        name: '邮件领取（手动补救）',
+        group: 'daily',
+        icon: '📬',
+        autoHidden: true,
+        strategy: '🤖 仅领附件不删邮件，0 消耗；开屏已自动领过，失败时才会出现这张卡',
+        desc: '一键自动领取全邮箱附件与奖励',
+        params: []
+      },
+      {
+        id: 'quest_claim',
+        name: '任务奖励领取（手动补救）',
+        group: 'daily',
+        icon: '📜',
+        autoHidden: true,
+        strategy: '🤖 只交已完成待交付任务（主线/支线/日常），不碰未完成任务，0 消耗',
+        desc: '领取所有已完成任务的奖励（截图左侧追踪栏里亮绿框的那些）',
+        params: []
+      },
+      {
+        id: 'sign_calendar',
+        name: '日历签到（手动补救）',
+        group: 'daily',
+        icon: '📅',
+        autoHidden: true,
+        strategy: '🤖 只签当天、绝不补签，已签自动跳过，0 消耗',
+        desc: '领取当月日历当天签到奖励',
+        params: []
+      },
+      {
+        id: 'sign_week',
+        name: '周签到（手动补救）',
+        group: 'daily',
+        icon: '🗓️',
+        autoHidden: true,
+        strategy: '🤖 只领本周当天奖励，已签自动跳过，0 消耗',
+        desc: '领取周签到当天对应档位奖励',
+        params: []
+      },
+      {
+        id: 'active_box',
+        name: '活跃度宝箱（手动补救）',
+        group: 'daily',
+        icon: '🎁',
+        autoHidden: true,
+        strategy: '🤖 只领已达标的宝箱档位，未达标自动跳过，0 消耗',
+        desc: '领取所有已达标且未领取的活跃度宝箱',
+        params: []
+      },
+      {
+        id: 'indulgence_free',
+        name: '每日免费礼包（手动补救）',
+        group: 'daily',
+        icon: '🍀',
+        autoHidden: true,
+        strategy: '🤖 今日已领自动跳过，0 消耗',
+        desc: '领取每日免费礼包',
+        params: []
+      },
+      {
+        id: 'god_free',
+        name: '诸神免费礼（手动补救）',
+        group: 'daily',
+        icon: '⚡',
+        autoHidden: true,
+        strategy: '🤖 已领或未开放自动跳过，0 消耗',
+        desc: '领取诸神平台每日免费礼',
+        params: []
+      },
+      {
+        id: 'league_donate',
+        name: '联盟捐献',
+        group: 'daily',
+        icon: '🤝',
+        desc: '只做灵魂档（每次 1000 灵魂），自动避开元宝/点券档，次数或灵魂不足即停',
+        params: [
+          { key: 'maxTimes', label: '消耗次数', type: 'select', default: 1, options: [
+            { value: 1, label: '1 次（耗 1000 灵魂）' }, { value: 3, label: '最多 3 次（耗灵魂）' }, { value: 5, label: '打满免费捐献次数（耗灵魂）' }
+          ] }
+        ]
+      },
+      {
+        id: 'league_boss',
+        name: '联盟BOSS（协议）',
+        group: 'daily',
+        icon: '👹',
+        desc: '自动选当前账号最高适配档位，自动领免费宝箱与上周挑战奖，只扣免费次数',
+        params: [
+          { key: 'times', label: '消耗次数', type: 'select', default: 4, options: [
+            { value: 4, label: '打满今日免费次数（4 次）' }, { value: 3, label: '最多 3 次' },
+            { value: 2, label: '最多 2 次' }, { value: 1, label: '1 次（试一下）' }
+          ] }
+        ]
+      },
+      {
+        id: 'ride_transport',
+        name: '神骑速运（高档协议）',
+        group: 'daily',
+        icon: '🐎',
+        desc: '自动选账号已开放最高档协议直通，拿满骑技要诀，不花速通券与元宝',
+        statusKey: 'ride_transport',
+        params: [
+          { key: 'times', label: '消耗次数', type: 'select', default: 6, options: [
+            { value: 6, label: '打满今日免费次数（6 次）' }, { value: 3, label: '3 次' },
+            { value: 2, label: '2 次' }, { value: 1, label: '1 次（试一下）' }
+          ] }
+        ]
+      },
+      {
+        id: 'wanted',
+        name: '悬赏任务（协议直通）',
+        group: 'daily',
+        icon: '🎯',
+        desc: '接 4 星及以上（5★优先、同星×1优先多翻台；×2双倍单收益同倍率也划算），不用悬赏令，仅用免费刷新补高星',
+        strategy: '🤖 接单最优解：5★ 优先于 4★（每点额度 5 份 vs 4 份）· 同星优先 ×1（多补卡、填满尾点）· 待领奖先领',
+        params: [
+          { key: 'maxTimes', label: '消耗次数', type: 'select', default: 6, options: [
+            { value: 6, label: '打满今日奖励额度（6 点免费额度）' },
+            { value: 3, label: '最多完成 3 单（受免费额度限制）' },
+            { value: 2, label: '最多完成 2 单（受免费额度限制）' },
+            { value: 1, label: '最多完成 1 单（受免费额度限制）' }
+          ] }
+        ]
+      },
+
+      // 竞技/PVP
+      {
+        id: 'pet_arena',
+        name: '斗宠竞技',
+        group: 'pvp',
+        icon: '🐾',
+        desc: '自动挑最弱对手快速推演，打完自动领取已达成段位奖励，只耗免费次数',
+        params: [
+          { key: 'times', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '打满今日免费挑战次数' }, { value: 3, label: '最多 3 场' },
+            { value: 1, label: '1 场（试一下）' }
+          ] }
+        ]
+      },
+      {
+        id: 'arena',
+        name: '仙位竞技',
+        group: 'pvp',
+        icon: '🏆',
+        desc: '自动选对手协议挑战，输赢均有仙币奖励，打完自动领段位奖励',
+        params: [
+          { key: 'times', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '打满今日免费挑战次数' }, { value: 3, label: '最多 3 场' },
+            { value: 1, label: '1 场（试一下）' }
+          ] }
+        ]
+      },
+      {
+        id: 'pet_tower',
+        name: '万灵塔',
+        group: 'pvp',
+        icon: '🗼',
+        desc: '自动从当前层进度逐关推演爬塔，打不过自动停，首通不扣奖励次数',
+        params: [
+          { key: 'maxFights', label: '消耗次数', type: 'select', default: 0, options: [
+            { value: 0, label: '自动爬到底（直到打不过为止）' }, { value: 10, label: '最多 10 关' },
+            { value: 5, label: '最多 5 关' }
+          ] }
+        ]
+      }
+    ];
+
+    // --- 3. 应用状态与运行交互 ---
+// PART A: state + stage selects + card render (spliced inside page <script>)
+let currentTab = localStorage.getItem('zm_tab') || 'all';
+let currentStatus = { running: '', paused: false };
+let lastLogSeq = 0;
+let rawLogSeq = 0;
+let isLogDrawerOpen = false;
+let logTabMode = 'nice';
+let lastSummaryText = '';
+let runRewardsCache = [];
+let rawLinesCache = [];
+const niceShownIds = new Set();
+const paramMem = {};
+let unlockedStageSet = null;
+let lastUnlockKey = '';
+
+let uiRunningId = '';
+let uiPaused = false;
+let currentStartedAt = 0;
+let latestProgress = null;
+let lastCostSec = 0;
+let lastOk = true;
+let lastModuleId = '';
+let hasSessionRun = false;
+let resultDismissed = true;
+
+function initUI() {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    const onclickAttr = btn.getAttribute('onclick') || '';
+    btn.classList.toggle('active', onclickAttr.indexOf("'" + currentTab + "'") >= 0);
+  });
+  renderCards();
+  pollStatus();
+  pollLogs();
+  setInterval(pollStatus, 1500);
+  setInterval(pollLogs, 1000);
+}
+
+function switchTab(tabGroup) {
+  currentTab = tabGroup;
+  localStorage.setItem('zm_tab', tabGroup);
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    const onclickAttr = btn.getAttribute('onclick') || '';
+    btn.classList.toggle('active', onclickAttr.indexOf("'" + tabGroup + "'") >= 0);
+  });
+  renderCards();
+}
+
+function ensureMem(id) {
+  if (!paramMem[id]) paramMem[id] = {};
+}
+
+function captureCurrentParams() {
+  MODULE_SPECS.forEach(spec => {
+    ensureMem(spec.id);
+    spec.params.forEach(p => {
+      const el = document.getElementById('param-' + spec.id + '-' + p.key);
+      if (!el) return;
+      if (p.type === 'boolean') paramMem[spec.id][p.key] = el.checked;
+      else if (p.type === 'kunlunTimes') paramMem[spec.id][p.key] = collectKlStageTimes(el);
+      else if (p.type === 'stage') paramMem[spec.id][p.key] = el.value;
+      else if (p.type === 'select' || p.type === 'number') paramMem[spec.id][p.key] = Number(el.value);
+      else paramMem[spec.id][p.key] = el.value;
+    });
+  });
+}
+
+function isLockedStage(id) {
+  if (unlockedStageSet === null) return false;
+  return !unlockedStageSet.has(String(id));
+}
+
+function getStageGroups(p) {
+  return p.stageGroup ? [p.stageGroup] : (window.__ZM_STAGE_LABELS__ || []);
+}
+
+function stageOptionsInner(p, desiredVal, useDesired) {
+  const groups = getStageGroups(p);
+  const defVal = useDesired ? desiredVal : p.default;
+  let want = (defVal === '' || defVal === null || defVal === undefined) ? '' : String(defVal);
+  const allIds = [];
+  groups.forEach(g => {
+    ((window.__ZM_STAGES__ || {})[g] || []).forEach(it => allIds.push(String(it.id)));
+  });
+  const selectable = v => v === '' ? !!p.allowEmpty : (allIds.indexOf(v) >= 0 && !isLockedStage(v));
+  if (!selectable(want)) {
+    const firstOpen = allIds.find(id => !isLockedStage(id));
+    if (firstOpen !== undefined) want = firstOpen;
+    else if (!p.allowEmpty) want = allIds[0] || '';
+  }
+
+  const parts = [];
+  if (p.allowEmpty) {
+    parts.push('<option value=""' + (want === '' ? ' selected' : '') + '>' + (p.blankLabel || '当前进度（自动）') + '</option>');
+  }
+  groups.forEach(g => {
+    const list = (window.__ZM_STAGES__ || {})[g] || [];
+    const inner = list.map(it => {
+      const idStr = String(it.id);
+      const locked = isLockedStage(it.id);
+      return '<option value="' + idStr + '"' + (want === idStr ? ' selected' : '') + (locked ? ' disabled' : '') + '>' + it.name + (locked ? '（未解锁）' : '') + '</option>';
+    }).join('');
+    parts.push(p.stageGroup ? inner : '<optgroup label="' + g + '">' + inner + '</optgroup>');
+  });
+  return parts.join('');
+}
+
+function refreshUnlockHints() {
+  document.querySelectorAll('[data-unlock-hint]').forEach(el => {
+    const pair = (el.getAttribute('data-unlock-hint') || '').split('|');
+    const spec = MODULE_SPECS.find(m => m.id === pair[0]);
+    const p = spec && spec.params.find(x => x.key === pair[1]);
+    if (!p) return;
+    let total = 0, open = 0;
+    getStageGroups(p).forEach(g => ((window.__ZM_STAGES__ || {})[g] || []).forEach(it => {
+      total++;
+      if (!isLockedStage(it.id)) open++;
+    }));
+    el.textContent = unlockedStageSet === null
+      ? '正在读取解锁进度…'
+      : '已解锁 ' + open + '/' + total + ' · 未解锁已置灰不可选';
+  });
+}
+
+function applyStageUnlocks(arr) {
+  if (!Array.isArray(arr)) return;
+  const key = arr.length + ':' + arr.join(',');
+  if (key === lastUnlockKey && unlockedStageSet !== null) return;
+  lastUnlockKey = key;
+  unlockedStageSet = new Set(arr.map(x => String(x)));
+  document.querySelectorAll('select[data-stagesel="1"]').forEach(sel => {
+    const pair = (sel.getAttribute('data-uid') || '').split('|');
+    let spec = null;
+    for (let i = 0; i < MODULE_SPECS.length; i++) if (MODULE_SPECS[i].id === pair[0]) spec = MODULE_SPECS[i];
+    let p = null;
+    if (spec) for (let j = 0; j < spec.params.length; j++) if (spec.params[j].key === pair[1]) p = spec.params[j];
+    if (p) sel.innerHTML = stageOptionsInner(p, sel.value, true);
+  });
+  refreshUnlockHints();
+}
+
+
+let bootFailedMap = {};
+let lastBootFailSig = '';
+function applyBootFails(map) {
+  const nextMap = {};
+  const m = map || {};
+  for (const k of Object.keys(m)) nextMap[k] = String(m[k] || '自动领取未完成');
+  bootFailedMap = nextMap;
+  lastBootFailSig = Object.keys(nextMap).sort().map(k => k + ':' + nextMap[k]).join('|');
+  if (typeof renderCards === 'function') renderCards();
+}
+window.applyBootFails = applyBootFails;
+
+function renderCards() {
+  captureCurrentParams();
+  const container = document.getElementById('modulesContainer');
+  container.innerHTML = '';
+  const filtered = MODULE_SPECS.filter(m => (currentTab === 'all' || m.group === currentTab) && (!m.autoHidden || !!bootFailedMap[m.id]));
+
+  filtered.forEach(spec => {
+    ensureMem(spec.id);
+    const isRun = uiRunningId === spec.id;
+    const card = document.createElement('div');
+    card.className = 'module-card' + (isRun ? ' running' : '');
+    card.id = 'card-' + spec.id;
+
+    let fieldsHtml = '';
+    spec.params.forEach(p => {
+      const fid = 'param-' + spec.id + '-' + p.key;
+      const curVal = paramMem[spec.id][p.key] !== undefined ? paramMem[spec.id][p.key] : p.default;
+      if (p.type === 'boolean') {
+        fieldsHtml += '<div class="form-group"><div class="form-label">' + p.label + '</div><label class="switch"><input type="checkbox" id="' + fid + '"' + (curVal ? ' checked' : '') + '><span class="slider"></span></label></div>';
+      } else if (p.type === 'select') {
+        let opts = '';
+        (p.options || []).forEach(o => {
+          opts += '<option value="' + o.value + '"' + (String(o.value) === String(curVal) ? ' selected' : '') + '>' + o.label + '</option>';
+        });
+        fieldsHtml += '<div class="form-group"><div class="form-label">' + p.label + (p.hint ? ' <span>' + p.hint + '</span>' : '') + '</div><select class="form-control select-stage" id="' + fid + '">' + opts + '</select></div>';
+      } else if (p.type === 'kunlunTimes') {
+        fieldsHtml += '<div class="form-group" style="flex-direction:column;align-items:stretch;"><div class="form-label" style="white-space:normal;margin-bottom:6px;">' + p.label + (p.hint ? ' <span>' + p.hint + '</span>' : '') + '</div>' +
+          '<div id="' + fid + '" data-kl-container="1">' + kunlunTimesGridHtml(curVal && typeof curVal === 'object' ? curVal : {}) + '</div>' +
+          '<div class="unlock-sub" id="kl-hint-' + spec.id + '" style="margin-top:8px;line-height:1.55;"></div></div>';
+      } else if (p.type === 'stage') {
+        fieldsHtml += '<div class="form-group"><div class="form-label">' + p.label + '</div>' +
+          '<div style="flex:1 1 auto; min-width:0; display:flex; flex-direction:column;"><select class="form-control select-stage" data-stagesel="1" data-uid="' + spec.id + '|' + p.key + '" id="' + fid + '">' + stageOptionsInner(p, curVal, true) + '</select><div class="unlock-sub" data-unlock-hint="' + spec.id + '|' + p.key + '"></div></div></div>';
+      } else {
+        fieldsHtml += '<div class="form-group"><div class="form-label">' + p.label + (p.hint ? ' <span>' + p.hint + '</span>' : '') + '</div>' +
+          '<input class="form-control" type="' + p.type + '" id="' + fid + '" value="' + (curVal !== undefined ? curVal : '') + '"></div>';
+      }
+    });
+
+    let paramsHtml = '';
+    if (spec.params.length) {
+      paramsHtml = '<details class="params-accordion" open><summary class="params-summary">' + (spec.id === 'kunlun_guard' ? '🪶 按关选择挑战次数（0 次的关不打，免费次数用完自动停）' : '🎯 奖励消耗设置（过程全自动最优，无需手调）') + '</summary><div class="params-body">' + fieldsHtml + '</div></details>';
+    } else {
+      paramsHtml = '<div class="no-param-unified">✨ 全自动一键完成全部奖励领取 · 0 消耗</div>';
+    }
+    const strategyBar = '<div class="auto-strategy-bar">' + (spec.strategy || '🤖 利益最大化内置：自动最高档/路线 · 拿满掉落与奖励门 · 免费次数 0 自动停') + '</div>';
+    const bootFailBar = bootFailedMap[spec.id]
+      ? '<div class="boot-fail-bar" style="margin:6px 0 8px;padding:8px 10px;border-radius:10px;background:rgba(255,179,71,0.14);color:#D46B08;border:1px solid rgba(255,179,71,0.45);font-size:12px;line-height:1.5;">⚠️ 开屏自动领取未成功：' + escapeHtml(bootFailedMap[spec.id]) + '<br>可点下方「▶ 运行」手动再试；若仍失败会提供一键复制 issue 反馈信息。</div>'
+      : '';
+
+    let btns = '';
+    if (isRun) {
+      btns = '<button class="btn-pause" onclick="togglePause()">' + (uiPaused ? '▶ 继续' : '⏸ 暂停') + '</button>' +
+        '<button class="btn-stop" onclick="stopCurrent()">⏹ 停止</button>';
+    } else {
+      btns = '<button class="btn-run" onclick="runModule(\'' + spec.id + '\')">▶ 运行</button>';
+    }
+
+    card.innerHTML =
+      '<div class="card-header"><div class="card-title-group"><div class="card-icon">' + spec.icon + '</div><div>' +
+      '<div class="card-title">' + spec.name + '</div><div class="card-id">' + spec.id + '</div></div></div>' +
+      '<span class="state-tag' + (isRun ? ' busy' : '') + '">' + (isRun ? (uiPaused ? '已暂停' : '运行中') : '就绪') + '</span></div>' +
+      '<div class="card-desc">' + spec.desc + '</div>' +
+      bootFailBar +
+      strategyBar +
+      '<div class="card-prog" id="cardprog-' + spec.id + '" style="display:none;">' +
+      '<div class="card-prog-top"><span id="cppct-' + spec.id + '">进度 0%</span><span id="cptime-' + spec.id + '"></span></div>' +
+      '<div class="card-prog-track"><div class="card-prog-fill" id="cpfill-' + spec.id + '"></div></div>' +
+      '<div class="card-prog-label" id="cplbl-' + spec.id + '">准备中…</div></div>' +
+      (spec.statusKey ? '<div class="rt-status-bar" id="status-' + spec.id + '">正在读取实时状态…</div>' : '') +
+      paramsHtml + '<div class="card-actions">' + btns + '</div>';
+
+    container.appendChild(card);
+  });
+  refreshUnlockHints();
+  if (typeof refreshKunlunGridInfo === 'function') refreshKunlunGridInfo();
+}
+
+// 守护昆仑 15 关静态资料（id/name/lvOpen/dropShow 羽丝均经游戏 dataApi 实表核对）
+const KUNLUN_UI_STAGES = [
+  { id: 999140101, name: '昆仑西城', lvOpen: 30, mat: '蓝凫羽丝' },
+  { id: 999140102, name: '昆仑东城', lvOpen: 70, mat: '蓝凫羽丝·上品' },
+  { id: 999140103, name: '昆仑湖', lvOpen: 80, mat: '蓝凫羽丝·超品' },
+  { id: 999140201, name: '昆仑岩城', lvOpen: 90, mat: '紫燕羽丝' },
+  { id: 999140202, name: '昆仑山城', lvOpen: 100, mat: '紫燕羽丝·上品' },
+  { id: 999140203, name: '昆仑天池', lvOpen: 110, mat: '紫燕羽丝·超品' },
+  { id: 999140301, name: '玉虚峰', lvOpen: 120, mat: '金鹓羽丝' },
+  { id: 999140302, name: '玉珠峰', lvOpen: 130, mat: '金鹓羽丝·上品' },
+  { id: 999140303, name: '玉清峰', lvOpen: 140, mat: '金鹓羽丝·超品' },
+  { id: 999140401, name: '悬圃-下层', lvOpen: 150, mat: '彤鹤羽丝' },
+  { id: 999140402, name: '悬圃-中层', lvOpen: 160, mat: '彤鹤羽丝·上品' },
+  { id: 999140403, name: '悬圃-上层', lvOpen: 170, mat: '彤鹤羽丝·超品' },
+  { id: 999140501, name: '弱水-上游', lvOpen: 180, mat: '赤乌羽丝' },
+  { id: 999140502, name: '弱水-中游', lvOpen: 200, mat: '赤乌羽丝·上品' },
+  { id: 999140503, name: '弱水-下游', lvOpen: 220, mat: '赤乌羽丝·超品' }
+];
+let klGridLv = null, klGridLeft = null;
+
+function kunlunTimesGridHtml(curMap) {
+  const optsHtml = v => [0, 1, 2, 3, 5].map(n => '<option value="' + n + '"' + (v === n ? ' selected' : '') + '>' + (n === 0 ? '0 次（不打）' : n + ' 次') + '</option>').join('');
+  return KUNLUN_UI_STAGES.map(st => {
+    const locked = klGridLv !== null && klGridLv < st.lvOpen;
+    const v = locked ? 0 : Math.max(0, Math.floor(Number(curMap[st.id]) || 0));
+    return '<div data-kl-row="' + st.id + '" data-lvopen="' + st.lvOpen + '" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(0,0,0,0.05);opacity:' + (locked ? '0.55' : '1') + ';">' +
+      '<div style="flex:1 1 auto;min-width:0;"><div data-kl-title style="font-size:13.5px;color:var(--text-main);">' + st.name + (locked ? '（未解锁）' : '') + '</div>' +
+      '<div style="font-size:11.5px;opacity:.78;margin-top:2px;">掉 ' + st.mat + ' · 需Lv' + st.lvOpen + '</div></div>' +
+      '<select class="form-control select-stage" data-kl-stage="' + st.id + '" onchange="refreshKunlunPlanHint()"' + (locked ? ' disabled' : '') + ' style="width:112px;flex:0 0 112px;font-size:12.5px;padding-top:6px;padding-bottom:6px;">' + optsHtml(v) + '</select></div>';
+  }).join('');
+}
+
+function collectKlStageTimes(el) {
+  const m = {};
+  if (!el) return m;
+  el.querySelectorAll('select[data-kl-stage]').forEach(s => {
+    const v = Number(s.value) || 0;
+    if (v > 0 && !s.disabled) m[s.getAttribute('data-kl-stage')] = v;
+  });
+  return m;
+}
+
+function refreshKunlunPlanHint() {
+  const hint = document.getElementById('kl-hint-kunlun_guard');
+  if (!hint) return;
+  const box = document.querySelector('#card-kunlun_guard [data-kl-container="1"]');
+  let openN = 0;
+  if (box) box.querySelectorAll('select[data-kl-stage]').forEach(s => { if (!s.disabled) openN++; });
+  const m = collectKlStageTimes(box);
+  const sum = Object.keys(m).reduce((a, k) => a + m[k], 0);
+  hint.textContent = (klGridLv !== null ? '角色 Lv.' + klGridLv + ' · 已解锁 ' + openN + '/15 关 · ' : '已解锁 ' + openN + '/15 关 · ') +
+    (klGridLeft !== null ? '当前剩余免费奖励次数 ' + klGridLeft + ' 次 · ' : '') +
+    '本次已选 ' + sum + ' 次（选 0 次的关不打；免费次数用完立即自动停，不花钱补次数）';
+}
+
+async function refreshKunlunGridInfo() {
+  const box = document.querySelector('#card-kunlun_guard [data-kl-container="1"]');
+  if (!box || typeof __ZM_APP__ === 'undefined' || !__ZM_APP__.status) return;
+  try {
+    const st = await __ZM_APP__.status();
+    if (st && st.account && Number(st.account.lv) > 0) klGridLv = Number(st.account.lv);
+    if (st && Array.isArray(st.sundries)) {
+      const row = st.sundries.find(x => x && x.k === '守护昆仑');
+      if (row && isFinite(Number(row.v))) klGridLeft = Number(row.v);
+    }
+    if (klGridLv !== null && document.body.contains(box)) {
+      box.querySelectorAll('[data-kl-row]').forEach(rowEl => {
+        const lvOpen = Number(rowEl.getAttribute('data-lvopen')) || 1;
+        const locked = klGridLv < lvOpen;
+        const sel = rowEl.querySelector('select[data-kl-stage]');
+        const title = rowEl.querySelector('[data-kl-title]');
+        const stInfo = KUNLUN_UI_STAGES.find(x => String(x.id) === rowEl.getAttribute('data-kl-row'));
+        if (title && stInfo) title.textContent = stInfo.name + (locked ? '（未解锁）' : '');
+        if (sel) { sel.disabled = locked; if (locked) sel.value = '0'; }
+        rowEl.style.opacity = locked ? '0.55' : '1';
+      });
+    }
+    refreshKunlunPlanHint();
+  } catch (e) { refreshKunlunPlanHint(); }
+}
+
+function getModuleParams(moduleId) {
+  const spec = MODULE_SPECS.find(m => m.id === moduleId);
+  if (!spec || !spec.params) return {};
+  const opts = {};
+  spec.params.forEach(p => {
+    const el = document.getElementById('param-' + moduleId + '-' + p.key);
+    if (!el) return;
+    if (p.type === 'boolean') opts[p.key] = el.checked;
+    else if (p.type === 'kunlunTimes') opts[p.key] = collectKlStageTimes(el);
+    else if (p.type === 'stage') opts[p.key] = el.value ? Number(el.value) : '';
+    else if (p.type === 'select' || p.type === 'number') opts[p.key] = Number(el.value);
+    else opts[p.key] = el.value;
+  });
+  return opts;
+}
+
+function findSpecName(id) {
+  const s = MODULE_SPECS.find(m => m.id === id);
+  return s ? s.name : (id || '模块');
+}
+
+function runModule(id) {
+  const opts = getModuleParams(id);
+  window.__ZM_APP__.run(id, opts).then(res => {
+    if (res && res.ok) {
+      hasSessionRun = true;
+      resultDismissed = false;
+      lastSummaryText = '';
+      runRewardsCache = [];
+      lastCostSec = 0;
+      lastOk = true;
+      lastModuleId = id;
+      uiRunningId = id;
+      uiPaused = false;
+      currentStartedAt = Date.now();
+      latestProgress = { cur: 0, total: 0, pct: 0, label: '正在启动…' };
+      currentStatus.running = id;
+      currentStatus.paused = false;
+      renderCards();
+      renderResultAndRewards();
+      renderProgressUI();
+      openLogDrawer();
+      pollStatus();
+    } else {
+      showToast('启动失败：' + ((res && (res.error || res.msg)) || '未知原因'));
+    }
+  });
+}
+
+function stopCurrent() {
+  window.__ZM_APP__.stop().then(() => {
+    latestProgress = Object.assign({}, latestProgress || {}, { label: '正在停止…' });
+    renderProgressUI();
+    pollStatus();
+  });
+}
+
+function togglePause() {
+  const next = !uiPaused;
+  uiPaused = next;
+  currentStatus.paused = next;
+  renderCards();
+  const req = next ? window.__ZM_APP__.pause() : window.__ZM_APP__.resume();
+  if (req && req.then) req.then(() => { pollLogs(); pollStatus(); });
+}
+
+
+function syncRunState(runId, paused, progress, startedAt, useProgress) {
+  runId = runId || '';
+  if (runId && !uiRunningId) {
+    hasSessionRun = true;
+    resultDismissed = false;
+    currentStartedAt = startedAt || Date.now();
+  }
+  const changed = uiRunningId !== runId || uiPaused !== !!paused;
+  uiRunningId = runId;
+  uiPaused = !!paused;
+  currentStatus.running = runId;
+  currentStatus.paused = uiPaused;
+  if (runId && startedAt && currentStartedAt === 0) currentStartedAt = startedAt;
+  if (useProgress && progress && typeof progress === 'object') latestProgress = progress;
+  if (changed) renderCards();
+  renderProgressUI();
+}
+
+function pollStatus() {
+  window.__ZM_APP__.status().then(st => {
+    if (!st) return;
+    currentStatus = Object.assign({}, currentStatus, st);
+    if (st.engine) document.getElementById('engineVer').innerText = 'v' + st.engine;
+    if (st.account) {
+      const fmt = n => { n = Number(n) || 0; return n >= 100000 ? (n / 10000).toFixed(1) + '万' : String(n); };
+      document.getElementById('accName').innerText = st.account.name || '-';
+      document.getElementById('accLv').innerText = 'Lv.' + (st.account.lv || '0');
+      document.getElementById('accSpirit').innerText = fmt(st.account.spirit);
+      document.getElementById('accYuanbao').innerText = fmt(st.account.yuanbao);
+      document.getElementById('accMoney').innerText = fmt(st.account.money);
+      document.getElementById('accLeague').innerText = st.account.leagueContribute != null ? String(st.account.leagueContribute) : '0';
+      document.getElementById('accDanqi').innerText = st.account.danqi || '0/0';
+      document.getElementById('accDanyuan').innerText = st.account.danyuan || '0/0';
+    }
+    const bar = document.getElementById('status-ride_transport');
+    if (bar) {
+      const rt = st.rideTransport;
+      if (!rt) bar.innerHTML = '⏳ 等待进入主城后同步神骑速运次数…';
+      else bar.innerHTML = '⚡ 今日剩余免费次数：<span class="ok-num">' + rt.limit + '</span> / ' + (rt.max || 6) + ' ｜ 出战坐骑 ' + (rt.rideNum || 0) + ' 只（空则自动带）· 0 速通券';
+    }
+    const stBar = document.getElementById('status-linglong');
+    if (stBar) {
+      const stw = st.sacredTower;
+      if (!stw) stBar.innerHTML = '⏳ 等待进入主城后同步玲珑宝塔次数…';
+      else stBar.innerHTML = '⚡ 免费次数剩 <span class="ok-num">' + stw.limit + '</span> 次 ｜ 当前 ' + (stw.level || 100) + ' 级档 ｜ 0 券 0 元宝';
+    }
+    if (st.sundries && Array.isArray(st.sundries)) {
+      document.getElementById('sundriesBox').innerHTML = st.sundries.map(it => '<span class="sundry-tag">' + it.k + ' <b>' + it.v + '</b></span>').join('');
+    }
+    if (st.bootFailedIds && Array.isArray(st.bootFailedIds)) {
+      const nextMap = {};
+      for (const fid of st.bootFailedIds) nextMap[fid] = (st.bootFailReasons && st.bootFailReasons[fid]) ? String(st.bootFailReasons[fid]) : '自动领取未完成';
+      const sig = Object.keys(nextMap).sort().map(k => k + ':' + nextMap[k]).join('|');
+      if (sig !== lastBootFailSig) {
+        lastBootFailSig = sig;
+        bootFailedMap = nextMap;
+        renderCards();
+      }
+    }
+    if (st.unlockedStages) applyStageUnlocks(st.unlockedStages);
+    if (st.running !== undefined) syncRunState(st.running, st.paused, st.progress, st.startedAt, false);
+    else renderProgressUI();
+  }).catch(() => {});
+}
+
+
+function renderProgressUI() {
+  const p = latestProgress || { cur: 0, total: 0, pct: 0, label: '正在准备…' };
+  const isRun = !!uiRunningId;
+  const pct = Math.max(0, Math.min(100, Number(p.pct) || 0));
+  const pctText = p.total > 0 ? (p.cur + '/' + p.total + ' · ' + pct + '%') : (pct + '%');
+  const labelText = p.label || '正在执行…';
+  const nowSec = isRun && currentStartedAt ? Math.max(0, Math.round((Date.now() - currentStartedAt) / 1000)) : Math.round(lastCostSec || 0);
+  const elapsedText = '已用 ' + nowSec + ' 秒';
+  const badEnd = !lastOk || /❌|⚠️|⏸|未能|异常/.test(lastSummaryText || '');
+  const showDone = !isRun && hasSessionRun && !resultDismissed && !!lastSummaryText;
+  const modName = findSpecName(isRun ? uiRunningId : lastModuleId);
+
+  const runner = document.getElementById('globalRunner');
+  if (runner) {
+    if (!isRun && !showDone) {
+      runner.style.display = 'none';
+      runner._sig = '';
+    } else {
+      runner.style.display = 'block';
+      let cls, title, rightTxt, barHtml, subTxt, btns, subRight = '';
+      if (isRun) {
+        cls = 'global-runner-bar';
+        title = '<span class="gr-dot"></span><span>正在运行：' + escapeHtml(modName) + '</span>';
+        rightTxt = pctText;
+        const indet = p.indeterminate && p.total <= 0;
+        barHtml = '<div class="gr-track"><div class="gr-fill' + (indet ? ' indet' : '') + '" style="width:' + (indet ? 38 : Math.max(3, pct)) + '%"></div></div>';
+        subTxt = labelText;
+        subRight = elapsedText;
+        btns = '<button class="gr-btn" onclick="togglePause()">' + (uiPaused ? '▶ 继续' : '⏸ 暂停') + '</button>' +
+          '<button class="gr-btn danger" onclick="stopCurrent()">⏹ 停止</button>' +
+          '<button class="gr-btn ghost" onclick="openLogDrawer()">日志</button>';
+      } else {
+        cls = badEnd ? 'global-runner-bar warn' : 'global-runner-bar done';
+        title = '<span class="gr-dot"></span><span>' + (badEnd ? '⚠️ 本次运行已结束' : '✅ 已跑完，可以收起本页了') + '</span>';
+        rightTxt = '用时 ' + Math.round(lastCostSec || 0) + 's';
+        barHtml = '<div class="gr-track"><div class="gr-fill" style="width:' + (badEnd ? pct : 100) + '%"></div></div>';
+        subTxt = lastSummaryText;
+        btns = '<button class="gr-btn main-btn" onclick="openLogDrawer()">查看奖励与明细</button>' +
+          '<button class="gr-btn ghost" onclick="dismissRunResult()">知道了，收起</button>';
+      }
+      const sig = cls + '|' + title + '|' + rightTxt + '|' + barHtml + '|' + subTxt + '|' + subRight + '|' + btns;
+      if (runner._sig !== sig) {
+        runner._sig = sig;
+        runner.className = cls;
+        runner.innerHTML =
+          '<div class="gr-top"><div class="gr-title">' + title + '</div><div class="gr-pct">' + rightTxt + '</div></div>' +
+          barHtml +
+          '<div class="gr-sub"><span class="lbl">' + escapeHtml(subTxt) + '</span><span class="time" id="grTimeVal">' + escapeHtml(subRight) + '</span></div>' +
+          '<div class="gr-btns">' + btns + '</div>';
+      }
+      const tv = document.getElementById('grTimeVal');
+      if (tv && isRun) tv.textContent = elapsedText;
+    }
+  }
+
+  MODULE_SPECS.forEach(sp => {
+    const box = document.getElementById('cardprog-' + sp.id);
+    if (!box) return;
+    if (sp.id !== uiRunningId) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    const t1 = document.getElementById('cppct-' + sp.id);
+    const t2 = document.getElementById('cptime-' + sp.id);
+    const fl = document.getElementById('cpfill-' + sp.id);
+    const lb = document.getElementById('cplbl-' + sp.id);
+    if (t1) t1.textContent = p.indeterminate && p.total <= 0 ? '进度：进行中…' : ('进度 ' + p.cur + '/' + p.total + '（' + pct + '%）');
+    if (t2) t2.textContent = elapsedText;
+    if (fl) fl.style.width = (p.indeterminate && p.total <= 0 ? 35 : Math.max(4, pct)) + '%';
+    if (lb) lb.textContent = labelText;
+  });
+
+  const dp = document.getElementById('drawerProgBox');
+  if (dp) {
+    let html = '';
+    if (isRun) {
+      html = '<div class="dp-card"><div class="dp-top"><span>' + escapeHtml(modName) + '</span><span>' + escapeHtml(pctText) + '</span></div>' +
+        '<div class="dp-track"><div class="dp-fill" style="width:' + (p.indeterminate && p.total <= 0 ? 35 : Math.max(4, pct)) + '%"></div></div>' +
+        '<div class="dp-sub">' + escapeHtml(labelText) + '（点右上角「收起」不影响后台继续跑）</div></div>';
+    }
+    if (dp._sig !== html) { dp._sig = html; dp.innerHTML = html; }
+  }
+
+  const badge = document.getElementById('logBadgeCount');
+  if (badge) {
+    const listCount = (document.getElementById('logList') || { children: [] }).children.length;
+    if (isRun) { badge.textContent = '运行中'; badge.style.background = '#E04E7B'; }
+    else { badge.textContent = String(listCount); badge.style.background = 'var(--primary-pink)'; }
+  }
+}
+// END_PARTB2B
+
+
+function isEndWarnByText() {
+  return !lastOk || /❌|⚠️|⏸|未能|异常/.test(lastSummaryText || '');
+}
+
+function logLineClass(line) {
+  const t = String(line || '');
+  if (t.indexOf('====') === 0) return 'plain-log-item plain-title';
+  return t.indexOf('状态：') === 0 ? 'plain-log-item head' : 'plain-log-item';
+}
+
+function shouldSkipNiceLine(line) {
+  const s = String(line || '');
+  if (!s.trim()) return true;
+  const skipWords = ['等待菜单 scene=', '点击开始游戏 uid=', '已进入主城，小梦宝准备就绪', '▶ 启动「', '等待游戏场景加载', 'autoCity err:', '📊 当前活跃度'];
+  for (let i = 0; i < skipWords.length; i++) if (s.indexOf(skipWords[i]) >= 0) return true;
+  if (s.indexOf('[幻境] 第') >= 0 && s.indexOf('拾取 ') >= 0) return true;
+  return false;
+}
+
+function cleanPlainLine(line) {
+  let t = String(line || '').replace(/^\[[0-9]{1,2}:[0-9]{2}:[0-9]{2}\]\s*/, '').trim();
+  if (!t) return '';
+  if (t.indexOf('====') === 0) return t;
+  let progPrefix = '';
+  const pm = t.match(/\[进度\s*([0-9]+)\s*\/\s*([0-9]+)\]\s*/);
+  if (pm) {
+    progPrefix = '第' + pm[1] + '/' + pm[2] + '次 ';
+    t = (t.slice(0, pm.index) + ' ' + t.slice(pm.index + pm[0].length)).trim();
+  }
+  t = t.replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]/g, '');
+  t = t.replace(/[✅✔❌⏸⏹▶⚠️✨⭐🌸📖🛠🗑🎁🎉🔥]/g, '').replace(/\uFE0F/g, '');
+  t = (progPrefix + t).replace(/\s{2,}/g, ' ').trim();
+  t = t.replace(/（耗时[^）]*）/g, '');
+  t = t.replace(/\s*｜\s*/g, '，').replace(/\s+·\s+/g, '，');
+  t = t.replace(/[，,]\s*获得：/g, '，奖励：').replace(/^获得：/, '奖励：');
+  t = t.replace(/^\[([^\]\d][^\]]{0,10})\]\s*/, '$1：');
+  t = t.replace(/，\s*，/g, '，').replace(/\s+:/g, '：');
+  return t.trim();
+}
+
+function renderResultAndRewards() {
+  const lastBox = document.getElementById('lastResultBox');
+  if (lastBox) lastBox.innerHTML = '';
+  const wallBox = document.getElementById('rewardWallBox');
+  if (wallBox) wallBox.innerHTML = '';
+}
+
+function pollLogs() {
+  window.__ZM_APP__.logs(lastLogSeq).then(res => {
+    if (!res) return;
+    const listEl = document.getElementById('logList');
+    const drawerBody = document.getElementById('logBody');
+    const nearBottom = !drawerBody || drawerBody.scrollHeight - drawerBody.scrollTop - drawerBody.clientHeight < 140;
+
+    if (typeof res.seq === 'number' && res.seq < lastLogSeq) {
+      lastLogSeq = 0;
+      niceShownIds.clear();
+      if (listEl) listEl.innerHTML = '';
+      return;
+    }
+
+    if (res.logs && res.logs.length > 0 && listEl) {
+      res.logs.forEach(l => {
+        lastLogSeq = Math.max(lastLogSeq, l.i);
+        if (niceShownIds.has(l.i) || shouldSkipNiceLine(l.line)) return;
+        const plainText = cleanPlainLine(l.line);
+        if (!plainText) return;
+        niceShownIds.add(l.i);
+        const div = document.createElement('div');
+        div._lid = l.i;
+        div.className = logLineClassSafe(plainText);
+        div.textContent = plainText;
+        listEl.appendChild(div);
+      });
+      while (listEl.children.length > 300) listEl.removeChild(listEl.firstChild);
+      if (isLogDrawerOpen && nearBottom && logTabMode === 'nice') drawerBody.scrollTop = drawerBody.scrollHeight;
+    }
+
+    if (typeof res.summaryText === 'string') lastSummaryText = res.summaryText;
+    if (Array.isArray(res.rewards)) runRewardsCache = res.rewards;
+    if (typeof res.costSec === 'number') lastCostSec = res.costSec;
+    if (res.lastOk !== undefined) lastOk = !!res.lastOk;
+    if (res.lastModuleId) lastModuleId = res.lastModuleId;
+    renderResultAndRewards();
+
+    const runId = res.running || (res.state === 'running' ? res.moduleId : '');
+    syncRunState(runId, res.paused !== undefined ? res.paused : res.state === 'paused', res.progress, res.startedAt, true);
+
+    if (logTabMode === 'raw' && isLogOpenCheck()) {
+      if (window.__ZM_APP__ && typeof window.__ZM_APP__.rawLogs === 'function') {
+        windowRawImpl(rawLogSeq);
+      }
+    }
+  }).catch(() => {});
+}
+
+function logLineClassSafe(line) { return logLineClass(line); }
+function isLogOpenCheck() { return isLogDrawerOpen; }
+function windowRawImpl(since) {
+  return window.__ZM_APP__.rawLogs(since).then(rr => {
+    if (!rr || !rr.logs) return;
+    const seq = rr.seq || rawLogSeq;
+    if (seq < rawLogSeq) {
+      rawLogSeq = 0;
+      const l0 = document.getElementById('rawLogList');
+      if (l0) l0.innerHTML = '';
+      rawLinesCache = [];
+      return;
+    }
+    rawLogSeq = seq;
+    const list = document.getElementById('rawLogList');
+    if (!list) return;
+    rr.logs.forEach(l => {
+      rawLinesCache.push('[' + new Date(l.t).toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + l.line);
+      const d = document.createElement('div');
+      d.className = 'raw-log-item';
+      d.textContent = l.line;
+      list.appendChild(d);
+    });
+    while (list.children.length > 1500) list.removeChild(list.firstChild);
+    const body = document.getElementById('logBody');
+    if (body) body.scrollTop = body.scrollHeight;
+  }).catch(() => {});
+}
+// END_PARTB2C
+
+
+function switchLogTab(mode) {
+  logTabMode = mode;
+  document.getElementById('tabBtnNice').classList.toggle('active', mode === 'nice');
+  document.getElementById('tabBtnRaw').classList.toggle('active', mode === 'raw');
+  document.getElementById('nicePane').style.display = mode === 'nice' ? 'flex' : 'none';
+  document.getElementById('rawPane').style.display = mode === 'raw' ? 'flex' : 'none';
+  document.getElementById('rawCopyBtn').style.display = mode === 'raw' ? 'inline-block' : 'none';
+  if (mode === 'raw' && window.__ZM_APP__ && typeof window.__ZM_APP__.rawLogs === 'function') {
+    windowRawImpl(rawLogSeq).then(() => {
+      const body = document.getElementById('logBody');
+      if (body) body.scrollTop = body.scrollHeight;
+    });
+  }
+}
+
+function copyRawLogs(btn) {
+  const text = rawLinesCache.join('\n') || '暂无原版日志';
+  const done = () => { const old = btn.innerText; btn.innerText = '已复制 ✓'; setTimeout(() => { btn.innerText = old; }, 1500); };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    else fallbackCopy(text, done);
+  } catch (e) { fallbackCopy(text, done); }
+}
+
+function fallbackCopy(text, cb) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+  if (cb) cb();
+}
+
+function clearAllLogs() {
+  const doneUi = r => {
+    lastLogSeq = r && typeof r.seq === 'number' ? r.seq : 0;
+    rawLogSeq = r && typeof r.rawSeq === 'number' ? r.rawSeq : 0;
+    niceShownIds.clear();
+    rawLinesCache = [];
+    const ll = document.getElementById('logList');
+    if (ll) ll.innerHTML = '';
+    const rl = document.getElementById('rawLogList');
+    if (rl) rl.innerHTML = '';
+    lastSummaryText = '';
+    runRewardsCache = [];
+    renderResultAndRewards();
+    if (!uiRunningId) {
+      hasSessionRun = false;
+      resultDismissed = true;
+      latestProgress = null;
+    }
+    renderProgressUI();
+    showToast('日志已清空，可以开始测试了');
+  };
+  try {
+    if (window.__ZM_APP__ && typeof window.__ZM_APP__.clearLogs === 'function') {
+      window.__ZM_APP__.clearLogs().then(doneUi, () => doneUi(null));
+    } else doneUi(null);
+  } catch (e) { doneUi(null); }
+}
+
+function dismissRunResult() {
+  resultDismissed = true;
+  renderProgressUI();
+}
+
+function showToast(msg) {
+  let el = document.getElementById('zmToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'zmToast';
+    el.className = 'toast-msg';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.display = 'block';
+  if (el._timer) clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.style.display = 'none'; }, 2200);
+}
+
+function openLogDrawer() {
+  isLogDrawerOpen = true;
+  document.getElementById('drawerOverlay').classList.add('open');
+  document.getElementById('drawerContent').classList.add('open');
+  if (logTabMode === 'raw') {
+    windowRawImpl(rawLogSeq);
+  }
+  setTimeout(() => {
+    const b = document.getElementById('logBody');
+    if (b) b.scrollTop = b.scrollHeight;
+  }, 60);
+}
+
+function closeLogDrawer() {
+  isLogDrawerOpen = false;
+  document.getElementById('drawerOverlay').classList.remove('open');
+  document.getElementById('drawerContent').classList.remove('open');
+}
+
+function escapeHtml(str) {
+  return String(str === undefined || str === null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+window.addEventListener('DOMContentLoaded', initUI);
+// END_PARTB2D
+
+
+  </script>
+</body>
+</html>

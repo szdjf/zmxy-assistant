@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
   private FrameLayout root;
   private WebView loginWv, gameWv, consoleWv;
   private View fab, tipBar;
+  private LinearLayout splash;
+  private TextView tvSplashStatus;
   private LinearLayout loginColumn, guideBody;
   private TextView tvGuideTitle, tvGuideStatus, tvGuideToggle, fabBubble;
   private TextView[] guideSteps;
@@ -112,7 +114,10 @@ public class MainActivity extends Activity {
     engineJs = readAsset("bot_bundle.js");
     if (engineJs == null || engineJs.length() < 1000) toast("引擎资源缺失，请重装 APK");
 
-    // --- 登录 WebView（放在顶部步骤引导卡下方的竖向容器里，卡片不遮挡网页） ---
+    // --- 启动画面（独立 APP 体感：品牌启动页盖住一切，游戏在后台静默加载） ---
+    buildSplash();
+
+    // --- 登录 WebView（后台静默加载，登录页不出现在用户面前；需要人工登录时才亮出） ---
     loginWv = mkWebView(false);
     // 使用桌面 UA 避免 4399 跳转移动详情页，桌面页登录后自动加载游戏 iframe（自签最新票据）
     loginWv.getSettings().setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
@@ -122,6 +127,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams lwLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     loginColumn.addView(loginWv, lwLp);
     root.addView(loginColumn, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    loginColumn.setVisibility(View.GONE);
     loginWv.addJavascriptInterface(new Object() {
       @JavascriptInterface
       public void onClientUrl(String url) {
@@ -277,8 +283,11 @@ public class MainActivity extends Activity {
           view.evaluateJavascript(watchFrameJs(), null);
           view.evaluateJavascript("(function(){var ok=false;try{ok=document.cookie.indexOf('Pauth=')>=0||document.cookie.indexOf('Pauth')>=0;}catch(e){}return ok?'1':'0';})()",
             new ValueCallback<String>() { @Override public void onReceiveValue(String v) {
-              if ("\"1\"".equals(v) && loginWv != null && loginWv.getVisibility() == View.VISIBLE) {
-                updateGuideStep(2, "已登录 4399！正在自动获取入场凭证，无需其他操作…");
+              if ("\"1\"".equals(v)) {
+                setSplashStatus("登录状态有效，正在自动进入游戏…");
+              } else if (loginColumn.getVisibility() == View.GONE) {
+                // 无有效登录态：亮出登录引导（唯一需要用户看见浏览器页的场景）
+                showLoginUi();
               }
             }});
           if (!ckApplied && pendingCkJs != null) {
@@ -391,6 +400,7 @@ public class MainActivity extends Activity {
               Log.i(TAG, "engine inject: " + r);
               engineInjected = true;
               handler.post(new Runnable() { public void run() {
+                hideSplash();
                 tipBar.setVisibility(View.GONE);
                 loginWv.setVisibility(View.GONE);
                 loginWv.destroy();
@@ -482,6 +492,7 @@ public class MainActivity extends Activity {
     Log.i(TAG, "startGame time=" + (new java.util.Date(now)) + " urlTime=" + (url.contains("time=") ? url.split("time=")[1].split("&")[0] : "?"));
     engineInjected = false;
     updateGuideStep(3, "入场凭证已就绪，正在加载游戏并自动进入主城…");
+    setSplashStatus("正在进入主城…");
     gameWv.setVisibility(View.VISIBLE);
     loginWv.setVisibility(View.GONE);
     gameWv.loadUrl(url);
@@ -685,7 +696,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.16\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v0.6.17\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -1153,6 +1164,77 @@ public class MainActivity extends Activity {
         }
       }
       tvGuideStatus.setText(text);
+    }});
+  }
+
+  /** 品牌启动画面：盖住全部 WebView，游戏/登录在后台静默进行 */
+  private void buildSplash() {
+    int dp = (int) getResources().getDisplayMetrics().density;
+    splash = new LinearLayout(this);
+    splash.setOrientation(LinearLayout.VERTICAL);
+    splash.setGravity(Gravity.CENTER);
+    splash.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+      new int[]{Color.parseColor("#FFD9E4"), Color.parseColor("#FF8FB1"), Color.parseColor("#E05580")}));
+    splash.setClickable(true);
+
+    int logoSize = 108 * dp;
+    TextView logo = new TextView(this);
+    logo.setText("梦");
+    logo.setTextColor(Color.parseColor("#E05580"));
+    logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
+    logo.setTypeface(Typeface.DEFAULT_BOLD);
+    logo.setGravity(Gravity.CENTER);
+    GradientDrawable lgd = new GradientDrawable();
+    lgd.setShape(GradientDrawable.OVAL);
+    lgd.setColor(Color.parseColor("#FFFFFF"));
+    logo.setBackground(lgd);
+    logo.setPadding(0, 0, 0, 0);
+    LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
+    logoLp.gravity = Gravity.CENTER_HORIZONTAL;
+    splash.addView(logo, logoLp);
+
+    TextView title = makeTv("小梦宝", 30, Color.WHITE);
+    title.setTypeface(Typeface.DEFAULT_BOLD);
+    title.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tLp.topMargin = dp * 18;
+    splash.addView(title, tLp);
+
+    TextView sub = makeTv("造梦无双 · 单机日常助手", 13, Color.parseColor("#FFF3D6"));
+    sub.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    sLp.topMargin = dp * 6;
+    splash.addView(sub, sLp);
+
+    tvSplashStatus = makeTv("正在唤醒游戏引擎…", 13, Color.WHITE);
+    tvSplashStatus.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    stLp.topMargin = dp * 26;
+    splash.addView(tvSplashStatus, stLp);
+
+    root.addView(splash, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+  }
+
+  private void setSplashStatus(final String text) {
+    handler.post(new Runnable() { @Override public void run() {
+      if (tvSplashStatus != null) tvSplashStatus.setText(text);
+    }});
+  }
+
+  private void hideSplash() {
+    handler.post(new Runnable() { @Override public void run() {
+      if (splash != null) splash.setVisibility(View.GONE);
+    }});
+  }
+
+  /** 登录态失效时亮出登录引导（唯一可见浏览器页的场景），并撤掉启动画面 */
+  private void showLoginUi() {
+    handler.post(new Runnable() { @Override public void run() {
+      if (splash != null) splash.setVisibility(View.GONE);
+      if (loginColumn != null) {
+        loginColumn.setVisibility(View.VISIBLE);
+        updateGuideStep(1, "登录状态已过期，请在下方页面重新登录 4399 账号");
+      }
     }});
   }
 

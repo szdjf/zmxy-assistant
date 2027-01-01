@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(DIR, 'linglong_v2.mjs'), 'utf8');
-const VERSION = '1.2.2';
+const VERSION = '1.2.4';
 let SETTLE_TPL_JSON = 'null';
 try {
   const tpl = JSON.parse(fs.readFileSync(path.join(DIR, 'proto_settle_tpl.json'), 'utf8'));

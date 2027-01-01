@@ -72,13 +72,13 @@ public class MainActivity extends Activity {
 
   private FrameLayout root;
   private WebView loginWv, gameWv, consoleWv;
-  private View fab, tipBar;
+  private View tipBar;
   private FrameLayout splash;
   private long splashShownAt;
   private TextView tvSplashStatus;
   private TextView tvSplashPct;
   private LinearLayout loginColumn, guideBody;
-  private TextView tvGuideTitle, tvGuideStatus, tvGuideToggle, fabBubble;
+  private TextView tvGuideTitle, tvGuideStatus, tvGuideToggle;
   private TextView[] guideSteps;
   private boolean guideCollapsed = false;
   private final Handler handler = new Handler(Looper.getMainLooper());
@@ -171,44 +171,6 @@ public class MainActivity extends Activity {
     // --- 登录引导由顶部步骤悬浮卡承担；tipBar 指向整个登录列，进入游戏时统一隐藏 ---
     tipBar = loginColumn;
 
-    // --- 悬浮球（带「助」字标识，可拖动，点击开关控制台） ---
-    TextView fabTv = new TextView(this);
-    fab = fabTv;
-    int dp = (int) getResources().getDisplayMetrics().density;
-    int size = 54 * dp;
-    GradientDrawable gd = new GradientDrawable();
-    gd.setShape(GradientDrawable.OVAL);
-    gd.setColor(Color.parseColor("#FF8FB1"));
-    gd.setStroke(2 * dp, Color.WHITE);
-    fabTv.setBackground(gd);
-    fabTv.setText("助");
-    fabTv.setTextColor(Color.WHITE);
-    fabTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
-    fabTv.setTypeface(Typeface.DEFAULT_BOLD);
-    fabTv.setGravity(Gravity.CENTER);
-    fab.setElevation(6 * dp);
-    root.addView(fab, new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.RIGHT) {{
-      rightMargin = 16 * dp; bottomMargin = 100 * dp;
-    }});
-
-    // 悬浮球旁首次提示气泡（打开一次控制台后自动消失）
-    fabBubble = new TextView(this);
-    fabBubble.setText("点我打开控制台");
-    fabBubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    fabBubble.setTextColor(Color.parseColor("#E05580"));
-    fabBubble.setPadding(12 * dp, 6 * dp, 12 * dp, 6 * dp);
-    GradientDrawable bbd = new GradientDrawable();
-    bbd.setColor(Color.WHITE);
-    bbd.setCornerRadius(16 * dp);
-    bbd.setStroke(dp, Color.parseColor("#FFB8CE"));
-    fabBubble.setBackground(bbd);
-    FrameLayout.LayoutParams bbLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.RIGHT);
-    bbLp.rightMargin = 76 * dp;
-    bbLp.bottomMargin = 116 * dp;
-    root.addView(fabBubble, bbLp);
-    fabBubble.setVisibility(View.GONE);
-    setupFab();
-    fab.setVisibility(View.GONE);
     // 启动画面置顶：FrameLayout 后加的子视图会盖住它，必须手动提到最上层
     root.bringChildToFront(splash);
 
@@ -530,15 +492,6 @@ public class MainActivity extends Activity {
           // 主城进入：撤下启动画面，藏起游戏页直接进控制台，自动关掉游戏自带的开屏福利弹窗
           handler.post(new Runnable() { public void run() {
             hideSplash();
-            fab.setVisibility(View.VISIBLE);
-            fabBubble.setVisibility(View.VISIBLE);
-            AlphaAnimation fabIn = new AlphaAnimation(0f, 1f);
-            fabIn.setDuration(500);
-            fab.startAnimation(fabIn);
-            AlphaAnimation bubbleIn = new AlphaAnimation(0f, 1f);
-            bubbleIn.setDuration(500);
-            bubbleIn.setStartOffset(200);
-            fabBubble.startAnimation(bubbleIn);
             gameWv.setVisibility(View.GONE);
             consoleWv.setVisibility(View.VISIBLE);
             AlphaAnimation consoleIn = new AlphaAnimation(0f, 1f);
@@ -689,9 +642,7 @@ public class MainActivity extends Activity {
             if (consoleWv != null) {
               consoleWv.setVisibility(View.VISIBLE);
               consoleWv.bringToFront();
-              fab.bringToFront();
             }
-            if (fabBubble != null) fabBubble.setVisibility(View.GONE);
             syncBootFailsToConsole();
           } catch (Exception e) { Log.w(TAG, "open console on fail: " + e.getMessage()); }
           showBootDialogSafe("⚠️ 部分福利自动领取未成功", failMsg, "去手动处理", null, null);
@@ -736,7 +687,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.2.2\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.2.4\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -1034,49 +985,6 @@ public class MainActivity extends Activity {
     return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
   }
 
-  private void setupFab() {
-    final float[] d = new float[2];
-    fab.setOnTouchListener(new View.OnTouchListener() {
-      int sx = 0, sy = 0; boolean moved = false;
-      @Override public boolean onTouch(View v, MotionEvent e) {
-        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
-        if (e.getAction() == MotionEvent.ACTION_DOWN) {
-          sx = (int) e.getRawX(); sy = (int) e.getRawY(); d[0] = sx; d[1] = sy; moved = false;
-        } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
-          int dx = (int) (e.getRawX() - d[0]), dy = (int) (e.getRawY() - d[1]);
-          if (Math.abs(e.getRawX() - sx) > 8 || Math.abs(e.getRawY() - sy) > 8) moved = true;
-          int maxX = root.getWidth() - v.getWidth(), maxY = root.getHeight() - v.getHeight();
-          int curL = (p.leftMargin == 0 && p.rightMargin > 0) ? root.getWidth() - v.getWidth() - p.rightMargin : p.leftMargin;
-          int curT = (p.topMargin == 0 && p.bottomMargin > 0) ? root.getHeight() - v.getHeight() - p.bottomMargin : p.topMargin;
-          p.leftMargin = Math.max(0, Math.min(maxX, curL + dx));
-          p.rightMargin = 0;
-          p.topMargin = Math.max(0, Math.min(maxY, curT + dy));
-          p.bottomMargin = 0;
-          p.gravity = Gravity.TOP | Gravity.LEFT;
-          v.setLayoutParams(p);
-          d[0] = (int) e.getRawX(); d[1] = (int) e.getRawY();
-        } else if (e.getAction() == MotionEvent.ACTION_UP) {
-          if (!moved) toggleConsole();
-        }
-        return true;
-      }
-    });
-  }
-
-  private void toggleConsole() {
-    if (consoleWv.getVisibility() == View.VISIBLE) {
-      // 关控制台 → 显示游戏页（想手动操作游戏时）
-      consoleWv.setVisibility(View.INVISIBLE);
-      gameWv.setVisibility(View.VISIBLE);
-    } else {
-      // 开控制台 → 藏起游戏页（默认体感：独立 APP 控制台为主界面）
-      if (fabBubble != null) fabBubble.setVisibility(View.GONE);
-      gameWv.setVisibility(View.GONE);
-      consoleWv.setVisibility(View.VISIBLE);
-      consoleWv.bringToFront(); fab.bringToFront();
-    }
-  }
-
   private int dpI(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
   private GradientDrawable roundBg(int color, float radiusDp, Integer strokeColor, int strokeDp) {
@@ -1352,17 +1260,6 @@ public class MainActivity extends Activity {
     titlePulse.setInterpolator(new AccelerateDecelerateInterpolator());
     title.startAnimation(titlePulse);
 
-    // --- 副标题淡入 ---
-    TextView sub = makeTv("造梦无双 · 单机日常助手", 14, Color.parseColor("#FFF3D6"));
-    sub.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    sLp.topMargin = dp * 8;
-    column.addView(sub, sLp);
-    AlphaAnimation subIn = new AlphaAnimation(0f, 1f);
-    subIn.setStartOffset(1100);
-    subIn.setDuration(500);
-    sub.startAnimation(subIn);
-
     // --- 星光迸射（logo 弹出的瞬间从 logo 中心炸开，只留星星） ---
     final FrameLayout burstHost = new FrameLayout(this);
     final int burstH = 240 * dp;
@@ -1443,28 +1340,29 @@ public class MainActivity extends Activity {
     });
     fillFlow.start();
 
-    ScaleAnimation barFillAnim = new ScaleAnimation(0f, 1f, 1f, 1f,
-      Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0.5f);
-    barFillAnim.setDuration(2400);
-    barFillAnim.setStartOffset(300);
-    barFillAnim.setInterpolator(new OvershootInterpolator(0.6f));
-    barFill.startAnimation(barFillAnim);
+    // 真填充：ValueAnimator 实时改 fill 宽度（0 → barW），配合粉金变色流动
+    final ValueAnimator fillWidth = ValueAnimator.ofInt(0, barW);
+    fillWidth.setDuration(2600);
+    fillWidth.setStartDelay(200);
+    fillWidth.setInterpolator(new OvershootInterpolator(0.6f));
+    fillWidth.addUpdateListener(a -> {
+      FrameLayout.LayoutParams fp = (FrameLayout.LayoutParams) barFill.getLayoutParams();
+      fp.width = (Integer) a.getAnimatedValue();
+      barFill.setLayoutParams(fp);
+    });
+    fillWidth.start();
 
     tvSplashPct = makeTv("0%", 14, Color.WHITE);
     LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     pctLp.leftMargin = dp * 10;
     barRow.addView(tvSplashPct, pctLp);
-    final android.view.animation.Animation pctSync = new android.view.animation.Animation() {
-      @Override protected void applyTransformation(float interpolatedTime, Transformation t) {
-        if (tvSplashPct != null) {
-          int pct = Math.min(100, (int) (interpolatedTime * 100));
-          tvSplashPct.setText(pct + "%");
-        }
-      }
-    };
-    pctSync.setDuration(2400);
-    pctSync.setStartOffset(300);
-    tvSplashPct.startAnimation(pctSync);
+    final ValueAnimator pctVal = ValueAnimator.ofInt(0, 100);
+    pctVal.setDuration(2600);
+    pctVal.setStartDelay(200);
+    pctVal.addUpdateListener(a -> {
+      if (tvSplashPct != null) tvSplashPct.setText(a.getAnimatedValue() + "%");
+    });
+    pctVal.start();
 
     // --- 加载文案（三点滚动） ---
     tvSplashStatus = makeTv("正在唤醒游戏引擎", 14, Color.WHITE);

@@ -1,5 +1,7 @@
 package com.zmxy.xiaomengbao;
 
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -18,9 +20,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AlphaAnimation;
 import android.view.animation.Animation;
+import android.view.animation.RotateAnimation;
 import android.view.animation.ScaleAnimation;
 import android.view.animation.TranslateAnimation;
 import android.view.animation.OvershootInterpolator;
+import android.view.animation.Transformation;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
@@ -33,6 +37,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -68,9 +73,10 @@ public class MainActivity extends Activity {
   private FrameLayout root;
   private WebView loginWv, gameWv, consoleWv;
   private View fab, tipBar;
-  private LinearLayout splash;
+  private FrameLayout splash;
   private long splashShownAt;
   private TextView tvSplashStatus;
+  private TextView tvSplashPct;
   private LinearLayout loginColumn, guideBody;
   private TextView tvGuideTitle, tvGuideStatus, tvGuideToggle, fabBubble;
   private TextView[] guideSteps;
@@ -730,7 +736,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.1.0\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.2.0\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
@@ -1211,20 +1217,63 @@ public class MainActivity extends Activity {
     splashShownAt = System.currentTimeMillis();
     final int dp = (int) getResources().getDisplayMetrics().density;
     final int screenH = getResources().getDisplayMetrics().heightPixels;
-    splash = new LinearLayout(this);
-    splash.setOrientation(LinearLayout.VERTICAL);
-    splash.setGravity(Gravity.CENTER);
+    splash = new FrameLayout(this);
     splash.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
       new int[]{Color.parseColor("#FFE0EE"), Color.parseColor("#FFB0D2"), Color.parseColor("#F790C2")}));
     splash.setClickable(true);
 
-    // --- 樱花花瓣飘落（错开时间、缓缓飘落、透明度呼吸） ---
+    // --- 背景：粉色渐变果冻流动（ArgbEvaluator 循环换色） ---
+    final GradientDrawable bgFlow = (GradientDrawable) splash.getBackground();
+    final int[] palA = { Color.parseColor("#FFE0EE"), Color.parseColor("#FFB0D2"), Color.parseColor("#F790C2") };
+    final int[] palB = { Color.parseColor("#FFD4E8"), Color.parseColor("#FF9CC4"), Color.parseColor("#F57FB2") };
+    final ValueAnimator flow = ValueAnimator.ofFloat(0f, 1f);
+    flow.setDuration(1600);
+    flow.setRepeatCount(ValueAnimator.INFINITE);
+    flow.setRepeatMode(ValueAnimator.REVERSE);
+    flow.setInterpolator(new AccelerateDecelerateInterpolator());
+    flow.addUpdateListener(a -> {
+      float t = (Float) a.getAnimatedValue();
+      int[] cur = new int[3];
+      for (int i = 0; i < 3; i++) {
+        cur[i] = (Integer) new ArgbEvaluator().evaluate(t, palA[i], palB[i]);
+      }
+      bgFlow.setColors(cur);
+    });
+    flow.start();
+
+    // --- 旋转双环（logo 背后，一顺一逆） ---
+    int outerRing = 300 * dp;
+    View ringOuter = new View(this);
+    GradientDrawable rod = new GradientDrawable();
+    rod.setShape(GradientDrawable.OVAL);
+    rod.setColor(Color.TRANSPARENT);
+    rod.setStroke(3 * dp, Color.parseColor("#88FFFFFF"));
+    ringOuter.setBackground(rod);
+    splash.addView(ringOuter, new FrameLayout.LayoutParams(outerRing, outerRing, Gravity.CENTER));
+    RotateAnimation rotCW = new RotateAnimation(0f, 360f, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+    rotCW.setDuration(2400);
+    rotCW.setRepeatCount(Animation.INFINITE);
+    ringOuter.startAnimation(rotCW);
+    int innerRing = 232 * dp;
+    View ringInner = new View(this);
+    GradientDrawable rid = new GradientDrawable();
+    rid.setShape(GradientDrawable.OVAL);
+    rid.setColor(Color.TRANSPARENT);
+    rid.setStroke(2 * dp, Color.parseColor("#99FFB0D2"));
+    ringInner.setBackground(rid);
+    splash.addView(ringInner, new FrameLayout.LayoutParams(innerRing, innerRing, Gravity.CENTER));
+    RotateAnimation rotCCW = new RotateAnimation(360f, 0f, Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
+    rotCCW.setDuration(3000);
+    rotCCW.setRepeatCount(Animation.INFINITE);
+    ringInner.startAnimation(rotCCW);
+
+    // --- 樱花花瓣飘落（错落、缓缓飘落、透明度呼吸） ---
     final String[] petals = { "✿", "❀", "✾", "✿", "❁", "✿" };
     final int[] percents = { 10, 24, 38, 52, 68, 84 };
     for (int i = 0; i < petals.length; i++) {
       final TextView petal = makeTv(petals[i], 15 + (i % 3) * 5, Color.parseColor("#FFC3DE"));
       petal.setGravity(Gravity.CENTER);
-      LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
+      FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
       plp.leftMargin = (int) (screenH * percents[i] / 100f * 1.9f);
       splash.addView(petal, plp);
       TranslateAnimation fall = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, 0f,
@@ -1242,68 +1291,84 @@ public class MainActivity extends Activity {
       petal.startAnimation(pa);
     }
 
-    // --- 光环呼吸（logo 背后的白色光圈） ---
-    int ringSize = 170 * dp;
-    View ring = new View(this);
-    GradientDrawable rgd = new GradientDrawable();
-    rgd.setShape(GradientDrawable.OVAL);
-    rgd.setColor(Color.parseColor("#66FFFFFF"));
-    ring.setBackground(rgd);
-    LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ringSize, ringSize);
-    rLp.gravity = Gravity.CENTER_HORIZONTAL;
-    splash.addView(ring, rLp);
-    AlphaAnimation ringPulse = new AlphaAnimation(0.25f, 0.7f);
-    ringPulse.setDuration(1300);
-    ringPulse.setRepeatMode(Animation.REVERSE);
-    ringPulse.setRepeatCount(Animation.INFINITE);
-    ring.startAnimation(ringPulse);
+    // --- 纵向堆叠列：横幅 → 标题 → 副标题 → 状态 → 进度条 ---
+    final LinearLayout column = new LinearLayout(this);
+    column.setOrientation(LinearLayout.VERTICAL);
+    column.setGravity(Gravity.CENTER_HORIZONTAL);
+    splash.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
 
-    // --- logo：弹性放大入场 + 持续上下浮动 ---
-    int logoSize = 118 * dp;
-    final TextView logo = new TextView(this);
-    logo.setText("梦");
-    logo.setTextColor(Color.parseColor("#E0447E"));
-    logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 56);
-    logo.setTypeface(Typeface.DEFAULT_BOLD);
-    logo.setGravity(Gravity.CENTER);
-    GradientDrawable lgd = new GradientDrawable();
-    lgd.setShape(GradientDrawable.OVAL);
-    lgd.setColor(Color.WHITE);
-    logo.setBackground(lgd);
-    logo.setPadding(0, 0, 0, 0);
-    LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(logoSize, logoSize);
-    logoLp.gravity = Gravity.CENTER_HORIZONTAL;
-    splash.addView(logo, logoLp);
-    ScaleAnimation logoIn = new ScaleAnimation(0.25f, 1.12f, 0.25f, 1.0f,
+    // --- 原版游戏横幅「造梦无双」：弹性入场 + 轻轻浮动 ---
+    final int bannerW = 300 * dp;
+    ImageView banner = new ImageView(this);
+    banner.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(), android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.game_splash)));
+    banner.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    banner.setAdjustViewBounds(true);
+    banner.setElevation(8 * dp);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(bannerW, LinearLayout.LayoutParams.WRAP_CONTENT);
+    blp.gravity = Gravity.CENTER_HORIZONTAL;
+    column.addView(banner, blp);
+    ScaleAnimation bannerIn = new ScaleAnimation(0.2f, 1.12f, 0.2f, 1.0f,
       Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
-    logoIn.setDuration(850);
-    logoIn.setInterpolator(new OvershootInterpolator(1.8f));
-    logo.startAnimation(logoIn);
-    TranslateAnimation bob = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, 0f,
-      Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, -10 * dp);
-    bob.setDuration(1600);
-    bob.setRepeatMode(Animation.REVERSE);
-    bob.setRepeatCount(Animation.INFINITE);
-    bob.setStartOffset(900);
-    bob.setInterpolator(new AccelerateDecelerateInterpolator());
-    logo.startAnimation(bob);
+    bannerIn.setDuration(750);
+    bannerIn.setStartOffset(350);
+    bannerIn.setInterpolator(new OvershootInterpolator(1.6f));
+    banner.startAnimation(bannerIn);
+    TranslateAnimation bannerBob = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, 0f,
+      Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, -8 * dp);
+    bannerBob.setDuration(1800);
+    bannerBob.setRepeatMode(Animation.REVERSE);
+    bannerBob.setRepeatCount(Animation.INFINITE);
+    bannerBob.setStartOffset(1100);
+    bannerBob.setInterpolator(new AccelerateDecelerateInterpolator());
+    banner.startAnimation(bannerBob);
+
+    // --- 星光迸射（logo 弹出的瞬间从中心炸开） ---
+    final String[] sparks = { "✦", "✨", "✦", "✨", "✦", "✨", "✦", "✨", "✦", "✨", "✦", "✨" };
+    final double[] angs = { 20, 60, 100, 140, 180, 220, 260, 300, 340, 40, 130, 300 };
+    final FrameLayout burstHost = new FrameLayout(this);
+    final int burstH = 240 * dp;
+    splash.addView(burstHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, burstH, Gravity.TOP));
+    // 原点对准横幅中心（column 垂直居中、横幅在其顶部）
+    ((FrameLayout.LayoutParams) burstHost.getLayoutParams()).topMargin = (screenH - burstH) / 2 - 22 * dp;
+    burstHost.setClipChildren(false);
+    for (int i = 0; i < sparks.length; i++) {
+      final TextView sp = makeTv(sparks[i], 13 + (i % 3) * 4, i % 3 == 0 ? Color.parseColor("#FFD700") : Color.parseColor("#FFFFFF"));
+      sp.setGravity(Gravity.CENTER);
+      burstHost.addView(sp, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+      double rad = Math.toRadians(angs[i]);
+      float tx = (float) (Math.cos(rad) * 45 * dp);
+      float ty = (float) (Math.sin(rad) * 45 * dp);
+      TranslateAnimation burst = new TranslateAnimation(Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, tx,
+        Animation.ABSOLUTE, 0f, Animation.ABSOLUTE, ty);
+      burst.setDuration(650);
+      burst.setStartOffset(350 + i * 18);
+      burst.setInterpolator(new AccelerateDecelerateInterpolator());
+      sp.startAnimation(burst);
+      AlphaAnimation spFade = new AlphaAnimation(0f, 1f);
+      spFade.setStartOffset(350 + i * 18);
+      spFade.setDuration(200);
+      sp.startAnimation(spFade);
+      AlphaAnimation spOut = new AlphaAnimation(1f, 0f);
+      spOut.setStartOffset(350 + i * 18 + 380);
+      spOut.setDuration(350);
+      sp.startAnimation(spOut);
+    }
 
     // --- 标题：弹性入场 + 轻微脉动 ---
-    TextView title = makeTv("小梦宝", 34, Color.WHITE);
+    TextView title = makeTv("小梦宝", 32, Color.WHITE);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     title.setGravity(Gravity.CENTER);
-    title.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
     LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    tLp.topMargin = dp * 22;
-    splash.addView(title, tLp);
+    tLp.topMargin = dp * 14;
+    column.addView(title, tLp);
     ScaleAnimation titleIn = new ScaleAnimation(0.4f, 1.18f, 0.4f, 1.0f,
       Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f);
     titleIn.setDuration(700);
-    titleIn.setStartOffset(500);
+    titleIn.setStartOffset(900);
     titleIn.setInterpolator(new OvershootInterpolator(2.2f));
     title.startAnimation(titleIn);
     AlphaAnimation titleAlpha = new AlphaAnimation(0f, 1f);
-    titleAlpha.setStartOffset(500);
+    titleAlpha.setStartOffset(900);
     titleAlpha.setDuration(400);
     title.startAnimation(titleAlpha);
     ScaleAnimation titlePulse = new ScaleAnimation(1f, 1.035f, 1f, 1.035f,
@@ -1311,7 +1376,7 @@ public class MainActivity extends Activity {
     titlePulse.setDuration(1000);
     titlePulse.setRepeatMode(Animation.REVERSE);
     titlePulse.setRepeatCount(Animation.INFINITE);
-    titlePulse.setStartOffset(1200);
+    titlePulse.setStartOffset(1300);
     titlePulse.setInterpolator(new AccelerateDecelerateInterpolator());
     title.startAnimation(titlePulse);
 
@@ -1319,47 +1384,86 @@ public class MainActivity extends Activity {
     TextView sub = makeTv("造梦无双 · 单机日常助手", 14, Color.parseColor("#FFF3D6"));
     sub.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    sLp.topMargin = dp * 8;
-    splash.addView(sub, sLp);
+    sLp.topMargin = dp * 6;
+    column.addView(sub, sLp);
     AlphaAnimation subIn = new AlphaAnimation(0f, 1f);
-    subIn.setStartOffset(900);
+    subIn.setStartOffset(1100);
     subIn.setDuration(500);
     sub.startAnimation(subIn);
 
     // --- 进度条（弹性填充） ---
-    int barW = 190 * dp, barH = 9 * dp;
+    int barW = 170 * dp, barH = 9 * dp;
+    LinearLayout barRow = new LinearLayout(this);
+    barRow.setOrientation(LinearLayout.HORIZONTAL);
+    barRow.setGravity(Gravity.CENTER_VERTICAL);
+
     FrameLayout barBg = new FrameLayout(this);
     GradientDrawable bgd = new GradientDrawable();
     bgd.setShape(GradientDrawable.RECTANGLE);
-    bgd.setColor(Color.parseColor("#66FFFFFF"));
+    bgd.setColor(Color.parseColor("#33FFFFFF"));
     bgd.setCornerRadius(barH / 2f);
     barBg.setBackground(bgd);
-    LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(barW, barH, Gravity.CENTER_HORIZONTAL);
-    barLp.topMargin = dp * 26;
-    splash.addView(barBg, barLp);
+    LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(barW, barH);
+    barRow.addView(barBg, barLp);
     View barFill = new View(this);
     GradientDrawable fd = new GradientDrawable();
     fd.setShape(GradientDrawable.RECTANGLE);
-    fd.setColor(Color.parseColor("#FF7FB0"));
+    fd.setColor(Color.parseColor("#FF6B95"));
     fd.setCornerRadius(barH / 2f);
     barFill.setBackground(fd);
     FrameLayout.LayoutParams fillLp = new FrameLayout.LayoutParams(0, barH, Gravity.LEFT | Gravity.TOP);
     barBg.addView(barFill, fillLp);
+    // --- 百分比文字（进度条右侧） ---
+    tvSplashPct = makeTv("0%", 14, Color.WHITE);
+    LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    pctLp.leftMargin = dp * 10;
+    barRow.addView(tvSplashPct, pctLp);
+    // --- 进度头星星指示器（进度条右端，随进度淡入） ---
+    TextView barStar = makeTv("✦", 13, Color.parseColor("#FFD700"));
+    barStar.setGravity(Gravity.CENTER);
+    FrameLayout.LayoutParams starLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+    starLp.rightMargin = dp * 2;
+    barBg.addView(barStar, starLp);
+    AlphaAnimation starIn = new AlphaAnimation(0f, 1f);
+    starIn.setStartOffset(300);
+    starIn.setDuration(1200);
+    starIn.setInterpolator(new OvershootInterpolator(1.2f));
+    barStar.startAnimation(starIn);
     ScaleAnimation barFillAnim = new ScaleAnimation(0f, 1f, 1f, 1f,
       Animation.RELATIVE_TO_SELF, 0f, Animation.RELATIVE_TO_SELF, 0.5f);
     barFillAnim.setDuration(2400);
     barFillAnim.setStartOffset(300);
     barFillAnim.setInterpolator(new OvershootInterpolator(0.6f));
+    final android.view.animation.Animation pctSync = new android.view.animation.Animation() {
+      @Override protected void applyTransformation(float interpolatedTime, Transformation t) {
+        if (tvSplashPct != null) {
+          int pct = Math.min(100, (int) (interpolatedTime * 100));
+          tvSplashPct.setText(pct + "%");
+        }
+      }
+    };
+    pctSync.setDuration(2400);
+    pctSync.setStartOffset(300);
     barFill.startAnimation(barFillAnim);
+    tvSplashPct.startAnimation(pctSync);
+
+    // --- 底部加载区：进度条 + 百分比 + 加载文案（固定屏幕底部） ---
+    final LinearLayout bottomBar = new LinearLayout(this);
+    bottomBar.setOrientation(LinearLayout.VERTICAL);
+    bottomBar.setGravity(Gravity.CENTER_HORIZONTAL);
+    FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+    bottomLp.bottomMargin = dp * 60;
+    splash.addView(bottomBar, bottomLp);
+    bottomBar.addView(barRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
     // --- 加载文案（三点滚动） ---
     tvSplashStatus = makeTv("正在唤醒游戏引擎", 14, Color.WHITE);
     tvSplashStatus.setGravity(Gravity.CENTER);
     LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    stLp.topMargin = dp * 12;
-    splash.addView(tvSplashStatus, stLp);
+    stLp.topMargin = dp * 8;
+    bottomBar.addView(tvSplashStatus, stLp);
     AlphaAnimation stIn = new AlphaAnimation(0f, 1f);
-    stIn.setStartOffset(1200);
+    stIn.setStartOffset(1300);
     stIn.setDuration(400);
     tvSplashStatus.startAnimation(stIn);
     final String[] dots = { "", ".", "..", "..." };
@@ -1371,12 +1475,12 @@ public class MainActivity extends Activity {
         di[0] = (di[0] + 1) % 4;
         handler.postDelayed(this, 400);
       }
-    }}, 1700);
+    }}, 1800);
 
     root.addView(splash, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 
-  private void setSplashStatus(final String text) {
+    private void setSplashStatus(final String text) {
     handler.post(new Runnable() { @Override public void run() {
       if (tvSplashStatus != null) tvSplashStatus.setText(text);
     }});

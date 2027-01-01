@@ -22,7 +22,7 @@ const ZIPALIGN = path.join(BT, 'zipalign' + (process.platform === 'win32' ? '.ex
 const D8_JAR = path.join(BT, 'lib', 'd8.jar');
 const APKSIGNER_JAR = path.join(BT, 'lib', 'apksigner.jar');
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 // 把最新引擎打包进 assets（单机版在手机本地注入）
 fs.copyFileSync(path.join(HERE, '..', 'zmxy_assistant_ext', 'inject', 'bot_bundle.js'), path.join(HERE, 'assets', 'bot_bundle.js'));
 const BUILD = path.join(HERE, 'build');

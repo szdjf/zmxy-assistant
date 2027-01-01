@@ -52,7 +52,7 @@
 
 ## 怎么用
 
-1. **安装**：`adb install -r android/dist/xiaomengbao-1.1.0.apk`（或从 GitHub Release 下载安装）。
+1. **安装**：`adb install -r android/dist/xiaomengbao-1.2.0.apk`（或从 GitHub Release 下载安装）。
 2. **打开 APP**：先弹登录页 → 用 4399 账号登录（和平时在浏览器玩一样），登录成功后自动进入游戏页。
 3. **打开控制台**：点屏幕上的悬浮球「助」，弹出控制台卡片。
 4. **选模块开跑**：勾选要跑的模块（卡片上有中文名与消耗边界说明），点「开始」。日志区实时输出进度与逐单奖励。
@@ -79,8 +79,8 @@
 ```bash
 node build_ext.mjs           # 生成 zmxy_assistant_ext/inject/bot_bundle.js（引擎打包 + 语法校验）
 node design/make_v2_html.mjs # 生成 android/assets/index.html（控制台 UI）
-node android/build.mjs       # 打包 android/dist/xiaomengbao-1.1.0.apk（免 Gradle，aapt2+d8+apksigner）
-adb install -r android/dist/xiaomengbao-1.1.0.apk
+node android/build.mjs       # 打包 android/dist/xiaomengbao-1.2.0.apk（免 Gradle，aapt2+d8+apksigner）
+adb install -r android/dist/xiaomengbao-1.2.0.apk
 ```
 
 环境要求：Node.js ≥ 18、Android SDK build-tools（`aapt2`/`d8`/`apksigner`）。打包使用本地调试签名，正式分发请自行替换 keystore。

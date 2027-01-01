@@ -1,0 +1,17 @@
+{
+  "name": "小梦宝 · 造梦无双控制台",
+  "short_name": "小梦宝",
+  "description": "造梦无双协议自动化控制台（手机遥控器 · 协议在电脑跑）",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF4F0",
+  "theme_color": "#FF8FB1",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

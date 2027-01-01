@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF4F0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<title>小梦宝 · 造梦无双控制台</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+@font-face{font-family:"ZCOOL KuaiLe";src:url("/fonts/ZCOOLKuaiLe-Regular.ttf") format("truetype");font-display:swap}
+:root{
+  --bg:#FFF4F0; --bg2:#FFEDF0; --card:#FFFFFF; --card2:#FFF9FB; --line:#FFDCE6; --line2:#FFE9EF;
+  --tx:#4A3A45; --tx2:#8E7784; --tx3:#BBA9B5;
+  --pink:#FF8FB1; --pink-d:#FF6F99; --pink-s:#FFE1EA; --pink-xs:#FFF0F5;
+  --mint:#57C9A1; --mint-bg:#E8F9F2; --sky:#66B8FF; --sky-bg:#EAF5FF;
+  --sun:#FFB84D; --sun-bg:#FFF5E3; --red:#FF5F6D; --red-bg:#FFECEE;
+  --shadow:0 8px 22px rgba(255,143,177,.16);
+  --shadow-s:0 4px 10px rgba(255,143,177,.14);
+  --r-lg:22px; --r-md:16px; --r-sm:12px;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(520px 300px at 85% -40px, #FFE1EC 0%, rgba(255,225,236,0) 70%),
+    radial-gradient(460px 320px at -10% 30%, #FFF0D9 0%, rgba(255,240,217,0) 70%),
+    var(--bg);
+  color:var(--tx);
+  font:14px/1.55 "PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Microsoft YaHei",sans-serif;
+  padding-top:var(--safe-t);
+  padding-bottom:calc(96px + var(--safe-b));
+  -webkit-text-size-adjust:100%;
+  min-height:100vh;
+}
+button{font:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
+
+/* ---------- header ---------- */
+.top{display:flex;align-items:center;gap:10px;padding:14px 14px 6px}
+.logo{width:46px;height:46px;flex:0 0 auto;border-radius:16px;background:linear-gradient(160deg,#FFE4EC,#FFD0DE);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-s)}
+.logo svg{width:36px;height:36px;display:block}
+.brand{flex:1;min-width:0}
+.brand h1{margin:0;font-size:23px;line-height:1.15;letter-spacing:1px;font-family:"ZCOOL KuaiLe","PingFang SC",sans-serif;color:#E8557F}
+.brand p{margin:1px 0 0;font-size:11px;color:var(--tx3);letter-spacing:.4px}
+.iconbtn{width:38px;height:38px;flex:0 0 auto;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--tx2);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-s)}
+.iconbtn:active{transform:scale(.95)}
+
+/* ---------- chips / stats ---------- */
+.strip{padding:0 14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 4px}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);font-size:12px;color:var(--tx2);white-space:nowrap;box-shadow:0 2px 0 rgba(255,143,177,.10)}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--tx3);display:inline-block}
+.chip.ok i{background:var(--mint);box-shadow:0 0 0 3px rgba(87,201,161,.18)}
+.chip.bad i{background:var(--red);box-shadow:0 0 0 3px rgba(255,95,109,.16)}
+.chip.warn i{background:var(--sun);box-shadow:0 0 0 3px rgba(255,184,77,.18)}
+.chip b{color:var(--tx);font-weight:700}
+.acct{display:flex;align-items:center;gap:8px;margin:2px 0 8px;padding:8px 12px;border-radius:var(--r-md);background:linear-gradient(120deg,#FFF7FA,#FFF1F5);border:1.5px solid var(--line)}
+.acct .who{flex:1;min-width:0;font-size:13px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct .who b{font-family:"ZCOOL KuaiLe",sans-serif;font-size:15px;color:#E8557F;letter-spacing:.5px}
+.acct .nums{display:flex;gap:10px;flex:0 0 auto}
+.acct .nums span{font-size:12px;color:var(--tx2);white-space:nowrap}
+.acct .nums em{font-style:normal;font-family:"ZCOOL KuaiLe",sans-serif;color:#E8557F;font-size:15px;margin-left:2px}
+.sund{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:none}
+.sund::-webkit-scrollbar{display:none}
+.sund .pill{flex:0 0 auto;padding:5px 11px;border-radius:999px;font-size:12px;background:var(--card);border:1.5px solid var(--line);color:var(--tx3);white-space:nowrap}
+.sund .pill b{font-family:"ZCOOL KuaiLe",sans-serif;font-size:14px;margin-left:3px;color:var(--tx3);font-weight:400}
+.sund .pill.hot{background:var(--pink-xs);border-color:#FFC2D3;color:#D6557E}
+.sund .pill.hot b{color:#E8557F}
+
+/* ---------- tabs ---------- */
+.tabs{position:sticky;top:var(--safe-t);z-index:15;display:flex;gap:6px;overflow-x:auto;padding:6px 14px 8px;background:linear-gradient(180deg,rgba(255,244,240,.98) 70%,rgba(255,244,240,0));scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--tx2);font-size:13px;white-space:nowrap;box-shadow:0 2px 0 rgba(255,143,177,.10)}
+.tab.on{background:linear-gradient(135deg,#FF9DB9,#FF7FA6);border-color:#FF7FA6;color:#fff;font-weight:700;box-shadow:0 4px 10px rgba(255,127,166,.35)}
+
+/* ---------- cards ---------- */
+.mods{padding:0 14px 12px;display:flex;flex-direction:column;gap:12px}
+.mod{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r-lg);padding:13px 13px 12px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.mod::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#FFD3E0,#FFE9C9 50%,#D8EEFF);opacity:.9}
+.mod.running{border-color:var(--pink);box-shadow:0 0 0 2px rgba(255,143,177,.25),var(--shadow);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 2px rgba(255,143,177,.22),var(--shadow)}50%{box-shadow:0 0 0 6px rgba(255,143,177,.12),var(--shadow)}}
+.mod.off{background:#FFFCFC;opacity:.72;box-shadow:none}
+.mod.off::before{background:#F1E6EA}
+.mod-top{display:flex;align-items:center;gap:8px}
+.mod-ico{width:34px;height:34px;flex:0 0 auto;border-radius:12px;background:var(--pink-xs);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:17px}
+.mod-title{flex:1;min-width:0}
+.mod-title h3{margin:0;font-size:15px;font-weight:700;line-height:1.25;color:var(--tx)}
+.mod-title small{font-size:10.5px;color:var(--tx3);letter-spacing:.2px}
+.badge{flex:0 0 auto;font-size:11px;padding:2px 9px;border-radius:999px;border:1.5px solid transparent;white-space:nowrap;font-weight:600}
+.badge.on{background:var(--mint-bg);color:#2C9B79;border-color:#BDECDC}
+.badge.run{background:linear-gradient(135deg,#FF9DB9,#FF7FA6);color:#fff;border-color:#FF7FA6}
+.badge.off{background:#F6EFF2;color:var(--tx3);border-color:#EEDFE5}
+.hint{margin:7px 0 0;font-size:12.5px;line-height:1.6;color:var(--tx2);word-break:break-word}
+details.params{margin-top:9px;border-radius:var(--r-sm);background:var(--card2);border:1.5px dashed var(--line)}
+details.params summary{list-style:none;padding:7px 10px;font-size:12px;color:var(--tx2);display:flex;align-items:center;gap:6px}
+details.params summary::-webkit-details-marker{display:none}
+details.params summary::after{content:"▾";margin-left:auto;transition:.2s;color:var(--pink)}
+details.params[open] summary::after{transform:rotate(180deg)}
+details.params .form{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 10px 11px}
+.fld{display:flex;flex-direction:column;gap:3px;min-width:0}
+.fld.wide{grid-column:1/-1}
+.fld label{font-size:11px;color:var(--tx3)}
+.fld input[type=number],.fld select{width:100%;height:38px;border-radius:11px;border:1.5px solid var(--line);background:#fff;color:var(--tx);padding:0 10px;font-size:16px;outline:none}
+.fld input[type=number]:focus{border-color:var(--pink);box-shadow:0 0 0 3px rgba(255,143,177,.18)}
+.fld.bool{flex-direction:row;align-items:center;justify-content:space-between;grid-column:1/-1;padding:1px}
+.fld.bool label{margin:0;font-size:13px;color:var(--tx2)}
+.sw{position:relative;width:46px;height:27px;flex:0 0 auto}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;z-index:2}
+.sw span{position:absolute;inset:0;border-radius:999px;background:#F2E4E9;transition:.18s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(160,110,130,.35);transition:.18s}
+.sw input:checked+span{background:linear-gradient(135deg,#FF9DB9,#FF7FA6)}
+.sw input:checked+span::after{left:22px}
+.runbtn{width:100%;height:46px;margin-top:11px;border-radius:15px;border:none;background:linear-gradient(135deg,#FFA2BC,#FF7FA6);color:#fff;font-size:16px;font-weight:700;letter-spacing:1px;box-shadow:0 6px 14px rgba(255,127,166,.35);display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .1s,box-shadow .15s;font-family:"ZCOOL KuaiLe","PingFang SC",sans-serif}
+.runbtn:active{transform:scale(.975);box-shadow:0 3px 8px rgba(255,127,166,.30)}
+.runbtn.stop{background:linear-gradient(135deg,#FF8A95,#FF6673);box-shadow:0 6px 14px rgba(255,102,115,.35)}
+.runbtn:disabled{background:#F1E4E9;color:#C2AEBA;box-shadow:none}
+.empty{color:var(--tx3);text-align:center;padding:26px 0;font-size:13px}
+
+/* ---------- runner ---------- */
+.runner{position:fixed;left:10px;right:10px;bottom:calc(10px + var(--safe-b));z-index:30;display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:20px;background:rgba(255,255,255,.96);border:2px solid #FFC6D8;box-shadow:0 10px 26px rgba(255,127,166,.28);backdrop-filter:blur(8px)}
+.runner .do{width:36px;height:36px;flex:0 0 auto;border-radius:50%;background:linear-gradient(160deg,#FFE2EA,#FFC9D9);display:flex;align-items:center;justify-content:center}
+.runner .do svg{width:26px;height:26px}
+.runner.run .do{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.runner .rn{flex:1;min-width:0}
+.runner .rn b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#D6557E}
+.runner .rn span{display:block;font-size:11px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbtn{flex:0 0 auto;height:36px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--card2);font-size:13px;color:var(--tx2)}
+.rbtn.red{border-color:#FFC1C6;color:var(--red);background:var(--red-bg)}
+
+/* ---------- log sheet ---------- */
+.fab{position:fixed;right:12px;bottom:calc(80px + var(--safe-b));z-index:35;height:42px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--tx2);font-size:13px;box-shadow:0 6px 16px rgba(255,127,166,.24);display:flex;align-items:center;gap:6px}
+.fab i{width:8px;height:8px;border-radius:50%;background:var(--tx3);display:inline-block}
+.fab.live{border-color:#FFB6CB;color:#D6557E}
+.fab.live i{background:var(--pink);box-shadow:0 0 0 4px rgba(255,143,177,.22)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:40;height:76vh;background:#FFFBFD;border-top:2px solid var(--line);border-radius:24px 24px 0 0;transform:translateY(106%);transition:transform .24s cubic-bezier(.3,.9,.3,1);display:flex;flex-direction:column;box-shadow:0 -12px 36px rgba(200,130,155,.25)}
+.sheet.open{transform:translateY(0)}
+.sheet-grab{width:44px;height:5px;border-radius:99px;background:#FFD5E1;margin:8px auto 0;flex:0 0 auto}
+.sheet-hd{display:flex;align-items:center;gap:8px;padding:6px 14px 9px}
+.sheet-hd .ttl{flex:1;font-family:"ZCOOL KuaiLe",sans-serif;font-size:17px;color:#E8557F;letter-spacing:.5px}
+.sheet-hd .sm{padding:5px 11px;font-size:12px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--tx2)}
+.logs{flex:1;overflow-y:auto;padding:2px 12px 18px;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,"PingFang SC",monospace;color:#6A5662}
+.log-line{display:flex;gap:8px;padding:2px 0;word-break:break-all;border-bottom:1px dashed #FFF0F4}
+.log-line .t{flex:0 0 auto;color:#C6B1BE}
+.log-line.sys{color:#3E9BC4}
+.log-line.err{color:var(--red)}
+.log-line.ok{color:#2C9B79}
+.log-line.res{color:#C98A2E;white-space:pre-wrap}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;top:calc(var(--safe-t) + 12px);transform:translate(-50%,-18px);z-index:60;max-width:88vw;padding:10px 16px;border-radius:16px;background:#fff;border:2px solid var(--line);box-shadow:0 10px 24px rgba(255,127,166,.28);color:var(--tx);font-size:13px;opacity:0;pointer-events:none;transition:.2s;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{border-color:#FFC1C6;color:#C63B49;background:#FFF3F4}
+.toast.ok{border-color:#BDEBDD;color:#23876A;background:#F0FBF7}
+
+@media (max-width:360px){
+  .acct .nums{gap:6px}
+  .brand h1{font-size:20px}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" fill="#fff"/><circle cx="32" cy="36" r="22" fill="none" stroke="#FF9DB9" stroke-width="2.5"/><path d="M18 20 q6 -10 14 -3 q8 -7 14 3" fill="#FFD9E4" stroke="#FF9DB9" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="34" r="3" fill="#5A4150"/><circle cx="40" cy="34" r="3" fill="#5A4150"/><circle cx="25" cy="33" r="1" fill="#fff"/><circle cx="41" cy="33" r="1" fill="#fff"/><ellipse cx="18.5" cy="41" rx="4.2" ry="2.6" fill="#FFB3C6" opacity=".85"/><ellipse cx="45.5" cy="41" rx="4.2" ry="2.6" fill="#FFB3C6" opacity=".85"/><path d="M28.5 42.5 q3.5 3.5 7 0" stroke="#5A4150" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+  </div>
+  <div class="brand">
+    <h1>小梦宝</h1>
+    <p>造梦无双 · 手机控制台 <span id="engVer"></span></p>
+  </div>
+  <button class="iconbtn" id="btnSettings" title="连接设置" aria-label="连接设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+</header>
+
+<div class="strip">
+  <div class="chips" id="statChips"><span class="chip"><i></i>连接中…</span></div>
+  <div class="acct" id="acct" style="display:none">
+    <div class="who"><b id="acuName">—</b> <span id="acuLv"></span></div>
+    <div class="nums">
+      <span>丹气<em id="acuDanqi">0</em></span>
+      <span>丹元<em id="acuDanyuan">0</em></span>
+      <span>灵魂<em id="acuSoul">0</em></span>
+    </div>
+  </div>
+  <div class="sund" id="sundRow"></div>
+</div>
+
+<nav class="tabs" id="tabs"></nav>
+
+<main class="mods" id="mods"><div class="empty">正在召唤小梦宝…</div></main>
+
+<button class="fab" id="logFab"><i></i>日志 <span id="logCount">0</span></button>
+
+<div class="runner hidden" id="runner">
+  <div class="do" id="runnerMascot"><svg viewBox="0 0 64 64"><circle cx="32" cy="36" r="22" fill="#fff" stroke="#FF9DB9" stroke-width="2.5"/><path d="M18 20 q6 -10 14 -3 q8 -7 14 3" fill="#FFD9E4" stroke="#FF9DB9" stroke-width="2.5" stroke-linejoin="round"/><path d="M24 34 q2.5 3 5 0 M35 34 q2.5 3 5 0" stroke="#5A4150" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="18.5" cy="41" rx="4.2" ry="2.6" fill="#FFB3C6" opacity=".85"/><ellipse cx="45.5" cy="41" rx="4.2" ry="2.6" fill="#FFB3C6" opacity=".85"/><path d="M29 43 q3 2.5 6 0" stroke="#5A4150" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></div>
+  <div class="rn"><b id="runTitle">—</b><span id="runSub">—</span></div>
+  <button class="rbtn" id="btnPause">暂停</button>
+  <button class="rbtn red" id="btnStop">停止</button>
+</div>
+
+<section class="sheet" id="sheet">
+  <div class="sheet-grab"></div>
+  <div class="sheet-hd">
+    <span class="ttl">运行日志</span>
+    <button class="sm" id="btnClearLog">清屏</button>
+    <button class="sm" id="btnCloseLog">收起</button>
+  </div>
+  <div class="logs" id="logs"><div class="empty" id="logsEmpty">这里会显示小梦宝的干活记录～</div></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ------------------------------------------------------------------ 参数定义 */
+var COMBO_ITEMS = [
+  ['sign_calendar','日历签到'], ['sign_week','周签到'], ['active_box','活跃度宝箱'],
+  ['indulgence_free','每日免费礼包'], ['god_free','诸神每日免费礼'], ['mail_claim','邮件附件'],
+  ['league_donate','联盟灵魂捐献'], ['wanted','悬赏任务']
+];
+var OPTS = {
+  daily_combo: { type:'combo', def:['sign_calendar','sign_week','active_box','indulgence_free','god_free','mail_claim'] },
+  mainline: [
+    { k:'startStage', label:'起始关卡（留空=当前进度）', kind:'num', ph:'如 120301' },
+    { k:'maxStages', label:'连刷关数', kind:'num', def:30, min:1, max:200 },
+    { k:'stageTimeout', label:'单关超时(秒)', kind:'num', def:240, min:60, toMs:true },
+    { k:'fallbackBack', label:'失败自动回退', kind:'bool', def:true }
+  ],
+  auto_fight_fast: [
+    { k:'stageId', label:'关卡 ID（留空=当前进度关）', kind:'num' },
+    { k:'num', label:'场次', kind:'num', def:1, min:1, max:20 },
+    { k:'maxTickets', label:'速通券上限（0=不花券）', kind:'num', def:0, min:0 }
+  ],
+  mainline_sweep: [
+    { k:'stageId', label:'关卡 ID（留空=当前可扫关）', kind:'num' },
+    { k:'times', label:'次数', kind:'num', def:1, min:1, max:100 },
+    { k:'maxTickets', label:'速通券上限（0=不花券）', kind:'num', def:0, min:0 }
+  ],
+  league_donate: [
+    { k:'maxTimes', label:'最多捐献次数（仅灵魂档）', kind:'num', def:1, min:1, max:5 }
+  ],
+  pet_arena: [
+    { k:'times', label:'场次（0=打满剩余）', kind:'num', def:0, min:0, max:20 },
+    { k:'claimReward', label:'领取段位奖励', kind:'bool', def:true }
+  ],
+  arena: [
+    { k:'times', label:'场次（0=打满剩余）', kind:'num', def:0, min:0, max:20 },
+    { k:'claimReward', label:'领取段位奖励', kind:'bool', def:true }
+  ],
+  copy_fight: [
+    { k:'stageId', label:'关卡 ID（留空=当前战斗）', kind:'num' },
+    { k:'maxCount', label:'次数', kind:'num', def:1, min:1, max:20 },
+    { k:'stageTimeout', label:'单关超时(秒)', kind:'num', def:120, min:30, toMs:true }
+  ],
+  proto_clear: [
+    { k:'stageId', label:'关卡 ID（必填，如 991201）', kind:'num', wide:true }
+  ],
+  rogue_clear: [
+    { k:'stageId', label:'入口关卡', kind:'num', def:1010, min:1003, max:1022 },
+    { k:'maxStages', label:'最多推进关卡数（整局约15关）', kind:'num', def:24, min:1, max:30 }
+  ],
+  wanted: [ { k:'maxTimes', label:'最多单数', kind:'num', def:3, min:1, max:10 } ],
+  pet_tower: [ { k:'maxFights', label:'最多挑战次数', kind:'num', def:8, min:1, max:20 } ],
+  linglong: [
+    { k:'rewardId', label:'奖励档位 rewardId (1/2/3)', kind:'num', def:3, min:1, max:3 },
+    { k:'mode', label:'模式 mode', kind:'num', def:1, min:1, max:9 },
+    { k:'maxRooms', label:'最多房间数', kind:'num', def:14, min:1, max:99 },
+    { k:'triesPerLevel', label:'每关尝试次数', kind:'num', def:6, min:1, max:20 },
+    { k:'maxBossEngagements', label:'BOSS 尝试次数', kind:'num', def:6, min:1, max:20 },
+    { k:'downgrade', label:'自动降档保护', kind:'bool', def:true }
+  ]
+};
+var HIDE_MODULES = { daily_combo:1 }; // 第一版：不合并，全部独立
+var GROUP_ICON = { '主线 / 推图':'🗺️', '日常 / 资源':'🎀', '副本通关':'🏯', 'PVP / 竞技':'⚔️' };
+
+/* ------------------------------------------------------------------ 状态 */
+var ST = { modules: [], byId: {}, groups: [], filter: 'all', logs: [], since: 0, running: '', startedAt: 0, lastAt: 0, primed: false,
+           connected: false, engineOk: false, inCity: false, account: null, paused: false, base: '' };
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+function qs(sel, root){ return (root || document).querySelector(sel); }
+function qsa(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+/* ------------------------------------------------------------------ 连接地址（自动发现，用户不用填） */
+var BASE_CANDIDATES = ['http://127.0.0.1:8765', 'http://172.21.230.7:8765'];
+function pingBase(b){
+  return new Promise(function(resolve){
+    var done = false;
+    var t = setTimeout(function(){ if (!done) { done = true; resolve(false); } }, 1800);
+    try {
+      fetch(b + '/api/ping', { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (done) return; done = true; clearTimeout(t); resolve(!!(j && j.ok));
+      }).catch(function(){ if (!done) { done = true; clearTimeout(t); resolve(false); } });
+    } catch (e) { if (!done) { done = true; clearTimeout(t); resolve(false); } }
+  });
+}
+function savedBase(){
+  try { return (localStorage.getItem('zmServer') || '').trim().replace(/\/+$/, ''); } catch (e) { return ''; }
+}
+function discoverBase(){
+  var s = savedBase();
+  if (s) return Promise.resolve(s);
+  var list = [];
+  try { if (/^https?:$/.test(location.protocol) && location.port === '8765') list.push(location.origin); } catch (e) {}
+  list = list.concat(BASE_CANDIDATES);
+  return new Promise(function(resolve){
+    var i = 0;
+    (function next(){
+      if (i >= list.length) { resolve(list[0]); return; }
+      var b = list[i++];
+      pingBase(b).then(function(ok){ if (ok) resolve(b); else next(); });
+    })();
+  });
+}
+
+/* ------------------------------------------------------------------ API */
+function api(pathname, opt){
+  opt = opt || {};
+  return fetch((ST.base || '') + pathname, {
+    method: opt.method || 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body: opt.body
+  }).then(function(r){ return r.json().catch(function(){ return { ok:false, msg:'HTTP ' + r.status }; }); });
+}
+
+var toastTimer = null;
+function toast(msg, kind){
+  var el = $('toast'); el.textContent = msg; el.className = 'toast show' + (kind ? ' ' + kind : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.className = 'toast' + (kind ? ' ' + kind : ''); }, 2600);
+}
+
+/* ------------------------------------------------------------------ 顶部状态 */
+var SUND_LABELS = [
+  ['rogueLikeLimit','幻境'], ['wanLingTaLimit','万灵塔'], ['leagueBossLimit','联盟BOSS'],
+  ['rideTransportLimit','押镖'], ['starHavocLimit','星宿'], ['nightmareLimit','噩梦'],
+  ['alchemyLimit','兜率宫'], ['arenaLimit','仙位'], ['petArenaLimit','斗宠'], ['sacredTowerLimit','玲珑塔']
+];
+
+function renderTop(st){
+  var chips = $('statChips');
+  var ver = st.engine || '';
+  $('engVer').textContent = ver ? 'v' + ver : '';
+  ST.engineOk = !!(st.ok && st.engine);
+  ST.inCity = !!(st.ok && st.inCity);
+
+  var h = '';
+  h += '<span class="chip ' + (ST.connected ? 'ok' : 'bad') + '"><i></i>' + (ST.connected ? '执行器在线' : '执行器离线') + '</span>';
+  if (!st.ok) {
+    h += '<span class="chip bad"><i></i>没连上电脑端</span>';
+  } else {
+    h += '<span class="chip ' + (ST.engineOk ? 'ok' : 'warn') + '"><i></i>' + (ST.engineOk ? '引擎就绪' : '引擎未就绪') + '</span>';
+    h += '<span class="chip ' + (ST.inCity ? 'ok' : 'warn') + '"><i></i>' + (ST.inCity ? '主城' : '未在主城') + '</span>';
+  }
+  chips.innerHTML = h;
+
+  var acct = $('acct');
+  if (st.ok && st.account) {
+    acct.style.display = '';
+    $('acuName').textContent = st.account.name || '账号';
+    $('acuLv').textContent = 'Lv.' + (st.account.lv || 0);
+    $('acuDanqi').textContent = st.account.danqi != null ? st.account.danqi : 0;
+    $('acuDanyuan').textContent = st.account.danyuan != null ? st.account.danyuan : 0;
+    $('acuSoul').textContent = st.account.leagueContribute != null ? st.account.leagueContribute : 0;
+  } else {
+    acct.style.display = 'none';
+  }
+
+  var sun = st.ok ? st.sundries : null;
+  var row = $('sundRow');
+  if (!sun) { row.innerHTML = ''; }
+  else {
+    var hs = '';
+    SUND_LABELS.forEach(function(pair){
+      var v = sun[pair[0]];
+      if (v === undefined || v === null) return;
+      var hot = Number(v) > 0;
+      hs += '<span class="pill' + (hot ? ' hot' : '') + '">' + esc(pair[1]) + '<b>' + esc(v) + '</b></span>';
+    });
+    row.innerHTML = hs;
+  }
+}
+
+/* ------------------------------------------------------------------ 模块渲染 */
+function optKey(id){ return 'zm_opts_' + id; }
+function loadSaved(id){ try { return JSON.parse(localStorage.getItem(optKey(id)) || 'null') || {}; } catch (e) { return {}; } }
+function saveForm(id){
+  var def = OPTS[id];
+  if (!def) return;
+  var box = qs('.mod[data-id="' + id + '"]');
+  if (!box) return;
+  var o = {};
+  if (def.type === 'combo') {
+    o.ids = qsa('.chip-ck input:checked', box).map(function(x){ return x.value; });
+  } else {
+    def.forEach(function(f){
+      var el = qs('[data-k="' + f.k + '"]', box); if (!el) return;
+      o[f.k] = f.kind === 'bool' ? !!el.checked : el.value;
+    });
+  }
+  try { localStorage.setItem(optKey(id), JSON.stringify(o)); } catch (e) {}
+}
+function formHtml(id){
+  var def = OPTS[id];
+  if (!def) return '';
+  var sv = loadSaved(id);
+  if (def.type === 'combo') {
+    var sel = Array.isArray(sv.ids) ? sv.ids : def.def;
+    var h = '';
+    COMBO_ITEMS.forEach(function(it){
+      h += '<label class="chip-ck"><input type="checkbox" value="' + it[0] + '"' + (sel.indexOf(it[0]) >= 0 ? ' checked' : '') + '><span>' + esc(it[1]) + '</span></label>';
+    });
+    return h;
+  }
+  var out = '';
+  def.forEach(function(f){
+    var val = sv[f.k] !== undefined ? sv[f.k] : f.def;
+    if (f.kind === 'bool') {
+      out += '<div class="fld bool"><label>' + esc(f.label) + '</label><span class="sw"><input type="checkbox" data-k="' + f.k + '"' + (val ? ' checked' : '') + '><span></span></span></div>';
+    } else {
+      out += '<div class="fld' + (f.wide ? ' wide' : '') + '"><label>' + esc(f.label) + '</label>' +
+             '<input type="number" inputmode="numeric" data-k="' + f.k + '" placeholder="' + esc(f.ph || '') + '"' +
+             (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') +
+             ' value="' + (val == null ? '' : esc(val)) + '"></div>';
+    }
+  });
+  return out;
+}
+function modCard(m){
+  var off = !m.ready;
+  var ico = GROUP_ICON[m.group] || '🌸';
+  var h = '<article class="mod' + (off ? ' off' : '') + '" data-id="' + esc(m.id) + '" data-group="' + esc(m.group) + '">';
+  h += '<div class="mod-top"><div class="mod-ico">' + ico + '</div>';
+  h += '<div class="mod-title"><h3>' + esc(m.name) + '</h3><small>' + esc(m.id) + '</small></div>';
+  h += '<span class="badge ' + (off ? 'off' : 'on') + '">' + (off ? '待接入' : '就绪') + '</span></div>';
+  if (m.hint) h += '<p class="hint">' + esc(m.hint) + '</p>';
+  if (!off) {
+    var fh = formHtml(m.id);
+    if (fh) h += '<details class="params"><summary>⚙ 参数设置</summary><div class="form">' + fh + '</div></details>';
+    h += '<button class="runbtn" data-run="' + esc(m.id) + '"><span>▶</span> 运行</button>';
+  }
+  h += '</article>';
+  return h;
+}
+function renderModules(){
+  var wrap = $('mods');
+  var list = ST.modules.filter(function(m){ return ST.filter === 'all' || m.group === ST.filter; });
+  if (!list.length) { wrap.innerHTML = '<div class="empty">这个分组暂时空空的～</div>'; return; }
+  wrap.innerHTML = list.map(modCard).join('');
+  qsa('details.params', wrap).forEach(function(form){
+    var box = form.closest('.mod'); var id = box.getAttribute('data-id');
+    form.addEventListener('input', function(){ saveForm(id); });
+    form.addEventListener('change', function(){ saveForm(id); });
+  });
+  qsa('[data-run]', wrap).forEach(function(btn){
+    btn.addEventListener('click', function(){ onRunClick(btn.getAttribute('data-run')); });
+  });
+  updateRunner(ST.paused ? 'paused' : (ST.running ? 'running' : 'idle'));
+}
+function renderTabs(){
+  var groups = [];
+  ST.modules.forEach(function(m){ var g = m.group || '其他'; if (groups.indexOf(g) < 0) groups.push(g); });
+  ST.groups = groups;
+  var h = '<button class="tab' + (ST.filter === 'all' ? ' on' : '') + '" data-f="all">全部</button>';
+  groups.forEach(function(g){
+    var nm = g.replace(/\s*\/\s*/g, '·');
+    h += '<button class="tab' + (ST.filter === g ? ' on' : '') + '" data-f="' + esc(g) + '">' + esc(nm) + '</button>';
+  });
+  $('tabs').innerHTML = h;
+  qsa('.tab', $('tabs')).forEach(function(t){
+    t.addEventListener('click', function(){ ST.filter = t.getAttribute('data-f'); renderTabs(); renderModules(); });
+  });
+}
+
+/* ------------------------------------------------------------------ 运行 */
+function collectOpts(id){
+  var def = OPTS[id];
+  if (!def) return {};
+  var box = qs('.mod[data-id="' + id + '"]');
+  if (!box) return {};
+  if (def.type === 'combo') {
+    return { ids: qsa('.chip-ck input:checked', box).map(function(x){ return x.value; }) };
+  }
+  var o = {};
+  def.forEach(function(f){
+    var el = qs('[data-k="' + f.k + '"]', box); if (!el) return;
+    if (f.kind === 'bool') { o[f.k] = !!el.checked; return; }
+    var v = String(el.value).trim();
+    if (v === '') return;
+    var n = Number(v);
+    if (!isFinite(n)) return;
+    if (f.toMs) n = n * 1000;
+    o[f.k] = n;
+  });
+  return o;
+}
+function modName(id){ return (ST.byId[id] && ST.byId[id].name) || id; }
+function onRunClick(id){
+  if (ST.running && ST.running === id) { doCtl('stop'); return; }
+  if (ST.running) { toast('先等一下，「' + modName(ST.running) + '」还在运行呢～', 'err'); return; }
+  if (id === 'proto_clear') {
+    var box = qs('.mod[data-id="proto_clear"] [data-k="stageId"]');
+    if (box && !String(box.value).trim()) { toast('先填一下关卡 ID（如 991201）哦', 'err'); return; }
+  }
+  var opts = collectOpts(id);
+  api('/api/run', { method:'POST', body: JSON.stringify({ id: id, opts: opts }) }).then(function(r){
+    if (r && r.ok) {
+      ST.running = id; ST.startedAt = Date.now();
+      updateRunner('running');
+      toast('开始干活啦：' + modName(id), 'ok');
+      appendSys('▶ 启动 ' + modName(id) + '  opts=' + JSON.stringify(opts));
+    } else {
+      toast('没启动成功：' + ((r && (r.msg || r.error)) || '未知原因'), 'err');
+    }
+  }).catch(function(e){ toast('没启动成功：' + e.message, 'err'); });
+}
+function doCtl(action){
+  api('/api/' + action, { method:'POST', body:'{}' }).then(function(r){
+    if (r && r.ok) { if (action === 'stop') toast('正在让小梦宝停下来…'); else toast(r.msg || '好哒'); }
+    else toast((r && (r.msg || r.error)) || '操作失败了', 'err');
+  }).catch(function(e){ toast('操作失败：' + e.message, 'err'); });
+}
+
+/* ------------------------------------------------------------------ 运行条 */
+function updateRunner(state){
+  var bar = $('runner');
+  var running = state && state !== 'idle';
+  if (!running || !ST.running) { bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  bar.classList.toggle('run', state === 'running');
+  ST.paused = state === 'paused';
+  $('runTitle').textContent = (state === 'paused' ? '休息一下 · ' : '正在干活 · ') + modName(ST.running);
+  var sec = ST.startedAt ? Math.max(0, Math.round((Date.now() - ST.startedAt) / 1000)) : 0;
+  $('runSub').textContent = '已经跑了 ' + (sec >= 60 ? Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒');
+  $('btnPause').textContent = state === 'paused' ? '继续' : '暂停';
+  qsa('.mod').forEach(function(c){
+    var on = c.getAttribute('data-id') === ST.running;
+    c.classList.toggle('running', on);
+    var b = qs('.runbtn', c);
+    if (b) { b.classList.toggle('stop', on); b.innerHTML = on ? '<span>■</span> 停止' : '<span>▶</span> 运行'; b.disabled = !on && !!ST.running; }
+    var bd = qs('.badge', c);
+    if (bd && (ST.byId[c.getAttribute('data-id')] || {}).ready) {
+      bd.className = 'badge ' + (on ? 'run' : 'on');
+      bd.textContent = on ? '运行中' : '就绪';
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ 日志 */
+function fmtTime(t){
+  var d = new Date(t); var p = function(n){ return n < 10 ? '0' + n : '' + n; };
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+function pushLogLine(html, cls){
+  var box = $('logs'); var emp = $('logsEmpty'); if (emp) emp.remove();
+  var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 70;
+  var el = document.createElement('div'); el.className = 'log-line' + (cls ? ' ' + cls : '');
+  el.innerHTML = html;
+  box.appendChild(el);
+  while (box.children.length > 500) box.removeChild(box.firstChild);
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  $('logCount').textContent = qsa('.log-line', box).length;
+}
+function addLogEl(line, cls){
+  var s = String(line == null ? '' : line);
+  var m = /^\[(\d{1,2}:\d{2}:\d{2})\]\s*(.*)$/.exec(s);
+  if (m) pushLogLine('<span class="t">' + esc(m[1]) + '</span><span>' + esc(m[2]) + '</span>', cls);
+  else pushLogLine('<span class="t">' + fmtTime(Date.now()) + '</span><span>' + esc(s) + '</span>', cls);
+}
+function appendSys(text, cls){
+  pushLogLine('<span class="t">' + fmtTime(Date.now()) + '</span><span>' + esc(text) + '</span>', cls || 'sys');
+}
+
+function handleLast(last){
+  if (!last || !last.data) return;
+  if (ST.lastAt && last.t <= ST.lastAt) return;
+  ST.lastAt = last.t;
+  var d = last.data;
+  var wasRun = !!ST.running;
+  ST.running = ''; ST.startedAt = 0;
+  updateRunner('idle');
+  var txt, cls;
+  if (d.error) { txt = '✖ 运行异常：' + d.error; cls = 'err'; toast('出错了：' + d.error, 'err'); }
+  else if (d.stopped) { txt = '■ 已停止'; cls = 'err'; toast('已经停下来啦'); }
+  else {
+    var r = d.result || {};
+    var ok = r.ok !== false && r.ret !== 0;
+    txt = (ok ? '✔ 运行完成：' : '▲ 运行结束(未成功)：') + JSON.stringify(r);
+    cls = ok ? 'ok' : 'res';
+    toast(ok ? '干完啦！' : '结束啦（看眼日志）', ok ? 'ok' : '');
+  }
+  pushLogLine('<span class="t">' + fmtTime(Date.now()) + '</span><span>' + esc(txt) + '</span>', cls);
+  if (wasRun) $('sheet').classList.add('open');
+  refreshStatus(true);
+}
+
+/* ------------------------------------------------------------------ 轮询 */
+var pollBusy = false;
+function pollLogs(){
+  if (pollBusy) return;
+  pollBusy = true;
+  api('/api/logs?since=' + ST.since).then(function(d){
+    pollBusy = false;
+    if (!d || !d.ok) { ST.connected = false; return; }
+    ST.connected = true;
+    if (typeof d.seq === 'number' && d.seq < ST.since) { ST.since = 0; $('logs').innerHTML = ''; }
+    (d.logs || []).forEach(function(l){ addLogEl(l.line); ST.since = Math.max(ST.since, l.i || 0); });
+    var st = d.state || 'idle';
+    if (st === 'running' || st === 'paused') {
+      if (!ST.running && d.moduleId) { ST.running = d.moduleId; ST.startedAt = d.startedAt || Date.now(); }
+      updateRunner(st);
+    } else {
+      if (ST.running) updateRunner('idle');
+    }
+    if (d.last) {
+      if (!ST.primed) { ST.lastAt = d.last.t; }
+      else handleLast(d.last);
+    }
+    ST.primed = true;
+    $('logFab').classList.toggle('live', st === 'running' || st === 'paused');
+  }).catch(function(){
+    pollBusy = false; ST.connected = false;
+  }).then(function(){ setTimeout(pollLogs, 1000); });
+}
+
+var statusBusy = false;
+function refreshStatus(force){
+  if (statusBusy && !force) return;
+  statusBusy = true;
+  api('/api/status').then(function(st){
+    statusBusy = false;
+    if (!st) { ST.connected = false; return; }
+    ST.connected = true;
+    if (!st.ok) { renderTop(st); return; }
+    if (Array.isArray(st.modules) && st.modules.length) {
+      var mods = st.modules.filter(function(m){ return !HIDE_MODULES[m.id]; });
+      var sig = JSON.stringify(mods.map(function(m){ return [m.id, m.ready, m.name, m.group]; }));
+      if (sig !== ST._modSig) {
+        ST._modSig = sig;
+        ST.modules = mods;
+        ST.byId = {}; mods.forEach(function(m){ ST.byId[m.id] = m; });
+        if (ST.filter !== 'all' && !mods.some(function(m){ return m.group === ST.filter; })) ST.filter = 'all';
+        renderTabs(); renderModules();
+      }
+      ST.modules = mods;
+    }
+    renderTop(st);
+  }).catch(function(){
+    statusBusy = false; ST.connected = false;
+    renderTop({ ok:false });
+  });
+}
+
+/* ------------------------------------------------------------------ 初始化 */
+function init(){
+  $('btnSettings').addEventListener('click', function(){
+    var v = prompt('连接地址（一般留空就行，小梦宝会自动找电脑）\n比如：http://192.168.1.10:8765', savedBase());
+    if (v === null) return;
+    try { localStorage.setItem('zmServer', v.trim()); } catch (e) {}
+    location.reload();
+  });
+  $('logFab').addEventListener('click', function(){ $('sheet').classList.toggle('open'); });
+  $('btnCloseLog').addEventListener('click', function(){ $('sheet').classList.remove('open'); });
+  $('btnClearLog').addEventListener('click', function(){ $('logs').innerHTML = ''; $('logCount').textContent = '0'; });
+  $('btnStop').addEventListener('click', function(){ doCtl('stop'); });
+  $('btnPause').addEventListener('click', function(){ doCtl(ST.paused ? 'resume' : 'pause'); });
+  setInterval(function(){ if (ST.running) updateRunner(ST.paused ? 'paused' : 'running'); }, 1000);
+
+  discoverBase().then(function(b){
+    ST.base = b;
+    refreshStatus(true);
+    setInterval(function(){ refreshStatus(); }, 5000);
+    pollLogs();
+  });
+
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js').catch(function(){}); } catch (e) {} }
+}
+init();
+})();
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('big')) document.body.classList.add('big');
 
-  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, cfStage: '', cfCount: 1, cfTimeout: 120, protoStage: '', rogueStage: '1010', rogueMaxStages: 5, comboIds: ['sign_calendar', 'sign_week', 'active_box', 'indulgence_free', 'god_free', 'mail_claim'] };
+  const DEFAULT_CFG = { rewardId: 3, mode: 1, maxRooms: 14, triesPerLevel: 6, maxBossEngagements: 6, planStr: '3:1', downgrade: true, startStage: '', maxStages: 30, stageTimeout: 240, backLimit: 3, fallbackBack: true, afStage: '', afNum: 1, afTickets: 0, sweepStage: '', sweepTimes: 1, sweepTickets: 0, donateTimes: 1, paTimes: 0, paGrade: true, arTimes: 0, arGrade: true, cfStage: '', cfCount: 1, cfTimeout: 120, protoStage: '', rogueStage: '1010', rogueMaxStages: 24, comboIds: ['sign_calendar', 'sign_week', 'active_box', 'indulgence_free', 'god_free', 'mail_claim'] };
   let cfg = { ...DEFAULT_CFG };
   let botStatus = null;
   let botState = { state: 'idle' };
@@ -50,7 +50,7 @@
       cfTimeout: Math.max(30, Math.min(600, Number($('inpCfTimeout').value) || 120)),
       protoStage: ($('inpProtoStage').value || '').trim(),
       rogueStage: ($('inpRogueStage').value || '').trim(),
-      rogueMaxStages: Math.max(1, Math.min(12, Number($('inpRogueMaxStages').value) || 5)),
+      rogueMaxStages: Math.max(1, Math.min(30, Number($('inpRogueMaxStages').value) || 24)),
       comboIds: Array.from(document.querySelectorAll('.combo-item:checked')).map(x => x.value),
     };
   }
@@ -83,7 +83,7 @@
     $('inpCfTimeout').value = c.cfTimeout || 120;
     $('inpProtoStage').value = c.protoStage != null ? c.protoStage : '';
     $('inpRogueStage').value = c.rogueStage != null ? c.rogueStage : '1010';
-    $('inpRogueMaxStages').value = c.rogueMaxStages || 5;
+    $('inpRogueMaxStages').value = c.rogueMaxStages || 24;
     const cids = Array.isArray(c.comboIds) ? c.comboIds : DEFAULT_CFG.comboIds;
     document.querySelectorAll('.combo-item').forEach(x => { x.checked = cids.indexOf(x.value) >= 0; });
     syncModuleCards();
@@ -253,7 +253,7 @@
         opts = { stageId: Number(cfg.protoStage) };
         label = '协议直通副本 ' + cfg.protoStage;
       } else if (moduleId === 'rogue_clear') {
-        opts = { stageId: Number(cfg.rogueStage) || 1010, maxStages: cfg.rogueMaxStages || 5 };
+        opts = { stageId: Number(cfg.rogueStage) || 1010, maxStages: cfg.rogueMaxStages || 24 };
         label = '西行幻境协议通关 ' + opts.stageId + '（逐关拾取丹气/丹元）';
       } else if (moduleId === 'wanted') {
         opts = { maxTimes: 3 };

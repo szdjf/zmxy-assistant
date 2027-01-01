@@ -28,17 +28,19 @@
 | **仙位竞技快速推演**（`arena`） | 官方 `quickFightAiCopy` 内存推演 + `gameSettle` 校验（兼容 `copyHistory` 直结）：自动挑最弱对手 | 留在主城后台完成，**不进副本、不弹结算窗、不耗活力、不用速通券**。实测**输赢都发仙币（约 80/场）与大量角色经验**，可完成仙位竞技每日活跃度。默认打满剩余奖励次数（同样带 12 秒防刷间隔），并自动检查领取未领的段位首达奖励（**含免费元宝**，未达标自动停止） |
 | **自动战斗快速加速**（`auto_fight_fast`） | 官方 `startAutoFight` 开启场次 + `speedUpAutoFight` 立即结算 + `getAutoFightReward` 一键领奖 | 每次加速消耗 **1 次 VIP 每日免费加速**，免费次数用完后才扣速通券（限时速通券优先）+ 5 活力。面板参数「最多允许消耗速通券」**默认 0**（只用免费次数，不碰券） |
 | **邮件附件一键领取**（`mail_claim`） | 官方 `fetchMails`（游戏自带「一键领取」按钮同款接口） | **零消耗**。只领 `hasFetch=false` 邮件的附件并同步本地状态，**绝不删除邮件** |
+| **宝库·宝箱一键开启**（`baoku`） | 读 `ModelManager.getSurpriseBoxBag()`，仅对 `openTime` 已到期的宝箱调 `netHandler.openSurpriseBox({isAll:true})` 一键开启 | **零消耗**（只开自己的宝箱）；没有到期宝箱时服务端回报可跳过，模块记录最早可开倒计时后跳过。实测 2027-01-01 开启 5 个宝箱 `ok:true` |
+| **万灵塔（养灵塔）**（`pet_tower`） | 官方 `quickFightAiCopy` 内存推演逐关推进（`enter` 带 `towerNum`/`clearId`）：读当前层进度，按顺序挑战未通关卡 | 留在主城后台完成，**零消耗、不进战斗场景**；胜利掉宠物经验/宠物装备，打不过（`ret=0`）自动停止 |
 
-> 日常领奖已拆成逐项独立模块（日历签到 / 周签到 / 活跃度宝箱 / 每日免费礼包 / 诸神平台每日免费礼 / 邮件附件），各做各的、可单独运行，不再有「一条龙」组合；模块列表里标着「待接入」的条目不会以不完整逻辑执行（`ready: false`）。
+> 日常领奖已拆成逐项独立模块（日历签到 / 周签到 / 活跃度宝箱 / 每日免费礼包 / 诸神平台每日免费礼 / 邮件附件 / 宝库宝箱），各做各的、可单独运行；模块列表里标着「待接入」的条目不会以不完整逻辑执行（`ready: false`）。
 
 ### 为什么没有把「所有日常」都做成自动？
 
 探查协议后按三条标准筛选：**服务端有没有直接结算/领奖协议？免费边界能不能在代码层面锁死？** 不满足的不硬做：
 
 - **悬赏任务**：已接入（`wanted`）——普通入口要么真打、要么花悬赏令，但协议直通任务关后 `completeWantedTask` 被服务端认可并照常发奖（实测通过）。
-- **幸运抽奖（活动 200025）**：当前未开放，且免费抽次数耗尽后会自动转扣道具（`getLuckyDraw` 的 `isCost` 参数），不做。
+- **幸运抽奖（活动 200025 祈签送福）**：已接入（`lucky_draw`）——只在免费次数 `val>0` 且奖池未抽满时用 `isCost=false` 抽，**一旦响应出现消耗字段立即停止**，绝不花元宝。
 - **噩梦、罗汉堂、幻境等横版推图关卡**：不能套斗宠/仙位的 `quickFightAiCopy` 内存推演——该方法源码内是无步数上限的 `while(!mGameSettleRecord) step(0.033)` 死循环，过门地图 AI 不踩传送门会永久卡死主线程。罗汉堂如需协议结算，请走本扩展 `mainline_sweep`（官方 `sweepingCopy` 速通，可选是否允许花速通券）。
-- **万灵塔、世界 BOSS、神魔祝福（天神/天魔祝福）**：需进本打伤害或耗道具买次数（`godWarAddBlessing` 实为购买额外次数道具），无免费纯协议完成入口，不做。
+- **世界 BOSS、帮派钓鱼、镇妖塔 / 神秘商人**：`ready: false` 待接入（需进本打伤害 / 鱼饵 / 限购消耗），模块列表里标「待接入」，不会以不完整逻辑执行。
 
 ### 为什么「自动战斗 10 分钟」不能免券直接跳过？
 
@@ -66,6 +68,33 @@ npm run build
 ```
 
 打包脚本会从 `linglong_v2.mjs` 抽取玲珑宝塔引擎，再合并主线、自动战斗、日常等模块生成 `zmxy_assistant_ext/inject/bot_bundle.js`。打包后在 `chrome://extensions` 点击本扩展的「刷新」按钮重载即可。
+
+## 小梦宝 · 手机控制台（APK / PWA）
+
+除了浏览器扩展，本仓库还带一套「手机遥控器」形态：**手机 APP（或浏览器 PWA）当遥控器，协议仍在电脑上跑**。
+
+- `console_server.mjs`：电脑端执行器，本地 HTTP `:8765`，常驻 CDP 连接无头 Chrome 里已注入引擎的游戏页，提供 `/api/ping` `/api/status` `/api/logs` `/api/run` `/api/stop|pause|resume`，静态托管 `console_app/` 前端，并用 UDP 8765 回应局域网发现广播（`ZM_DISCOVER`）。
+- `console_app/`：可爱风「小梦宝」前端（单文件 `index.html` + 图标 + 字体 + `manifest.webmanifest` + `sw.js`），模块全部独立（不设日常组合），自动发现电脑端地址。
+- `android/`：Android 壳工程（WebView + 启动页 + 局域网自动发现），**不依赖 Gradle**，直接 `node android/build.mjs` 用 build-tools 的 aapt2/javac/d8/zipalign/apksigner 出包，产物 `android/dist/xiaomengbao-1.0.0.apk`。
+- `design/`：前端设计规格 `spec.md` 与截图工具 `shot.mjs`。
+
+### 启动方式
+
+1. 电脑端（需 Node.js ≥ 18，且本机 Chrome 已登录游戏、9337 无头实例在跑）：
+   ```bash
+   node _start9337.mjs --reload-ext   # 静默启动无头 Chrome 并加载本地扩展
+   node _bg.mjs _bg_console.log console_server.mjs   # 后台启动执行器（8765）
+   ```
+2. 手机与电脑连同一个 WiFi，安装 `android/dist/xiaomengbao-1.0.0.apk` 打开即可：启动页会自动找电脑端（上次成功地址 → UDP 广播 → 同网段 TCP 扫描），找到后直接进入控制台；找不到时可手动填 `电脑IP:8765`。
+3. 电脑端需放行入站 TCP/UDP 8765（Windows 防火墙）。临时测试可用 USB：`adb reverse tcp:8765 tcp:8765`，APP 的 `127.0.0.1:8765` 会直连电脑端。
+
+### 重新打包 APK
+
+```bash
+node make_icons.mjs      # 重新生成 PWA 图标与 android/res/mipmap-* 图标
+node android/build.mjs   # 产物 android/dist/xiaomengbao-1.0.0.apk
+adb install -r android/dist/xiaomengbao-1.0.0.apk
+```
 
 ## 使用说明
 
@@ -99,6 +128,13 @@ zmxy_assistant_ext/
 linglong_v2.mjs            玲珑宝塔原版独立脚本（也是引擎抽取源，支持 node 命令行直接跑）
 build_ext.mjs              打包脚本：抽取 + 合并模块，生成 bot_bundle.js
 proto_settle_tpl.json      结算参数模板（proto_clear 模块的 md5 签名底盘，构建时内联进 bot_bundle.js）
+console_server.mjs         手机控制台执行器（HTTP :8765 + UDP 发现，CDP 驱动无头游戏页）
+console_app/               「小梦宝」PWA 前端（单文件 index.html + 图标 / 字体 / manifest / sw）
+android/                   Android 壳工程与免 Gradle 打包脚本（node android/build.mjs → dist/xiaomengbao-1.0.0.apk）
+make_icons.mjs             生成 PWA / Android 图标（粉色团子「小梦宝」）
+_start9337.mjs             静默启动 9337 无头 Chrome 并加载本地扩展
+_bg.mjs                    完全隐藏地在后台运行脚本（无窗口）
+design/                    前端设计规格 spec.md 与截图工具 shot.mjs
 ```
 
 引擎在页内暴露 `window.__ZM_ENGINE__`（`start` / `stop` / `pause` / `resume` / `status` / `modules`），你在浏览器 DevTools 的 Console 里也能手动调它做调试。

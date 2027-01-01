@@ -1,6 +1,6 @@
 /* 由 build_ext.mjs 自动生成，请勿手改（改规则请改 linglong_v2.mjs 后重新 node build_ext.mjs） */
 (function () {
-  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.10") return;
+  if (window.__ZM_ENGINE__ && window.__ZM_ENGINE__.version === "0.5.11") return;
   const PORT = 'EXT直连';
   const rawSleep = ms => new Promise(r => setTimeout(r, ms));
   const stateInfo = { state: 'idle', startedAt: 0, paused: false, opts: null };
@@ -3078,25 +3078,34 @@ async function autoRun(opts) {
     return out;
   }
 
-  // ===== 西行幻境协议通关（rogue_clear）：enter(1010) → 逐关 enterRogueLikeNext → 每关 drops 全量 catchItem → 末关 md5 签名 gameSettle → gameExit =====
+  // ===== 西行幻境协议通关（rogue_clear）：enter(1010) → 逐层逐关 enterRogueLikeNext → 每关 drops 全量 catchItem → 末关 md5 签名 gameSettle → gameExit =====
   // 实测：幻境奖励（丹气/丹元）直接入服务端丹气袋/丹元袋（dataMgr.curRecord.danqiBag / danyuanBag），拾取成功即到账；
   // 次数校验在 catchItem（rogueLikeLimit=0 时拾取报「次数不足」）。局内行囊道具带不出来，无需处理。
+  // 次数规则：幻境入口关卡 1003~1022 每次进入「消耗 3 次奖励次数」（客户端 getIsConsume3() 判定，UI 文案「将消耗3次奖励次数」；
+  //   文案「仅有2次幻境奖励次数，无法获得第三层的幻境奖励」）→ 一局完整幻境 = 3 层 (3 个幻境，每层出生+BOSS，逐层扣 1 次)。
+  // 丹气来源：各关 dropDanqiBox：4007=丹气宝箱 / 4008=首领丹气宝箱 / 4014=首领丹元宝箱（BOSS 房为 [4008,4014]，丹气+丹元各一箱）。
   async function rogueClearRun(opts) {
     opts = opts || {};
     const stageId = Number(opts.stageId) || 1010;
-    const maxStages = Math.max(1, Math.min(12, Number(opts.maxStages) || 6));
+    const needCount = (stageId >= 1003 && stageId <= 1022) ? 3 : 1; // getIsConsume3 范围
+    const layers = Math.max(1, Math.min(6, Number(opts.layers) || 3)); // 一局完整幻境 3 层
+    const maxStages = Math.max(1, Math.min(30, Number(opts.maxStages) || 24));
     const bagSnap = () => {
       try {
-        return { danqi: (dataMgr.curRecord.danqiBag.items || []).length, danyuan: (dataMgr.curRecord.danyuanBag.items || []).length, limit: dataMgr.curRecord.sundries.rogueLikeLimit };
+        const dq = (dataMgr.curRecord.danqiBag.items || []), dy = (dataMgr.curRecord.danyuanBag.items || []);
+        return { danqi: dq.length, danyuan: dy.length, limit: dataMgr.curRecord.sundries.rogueLikeLimit,
+          danqiIds: dq.map(x => x.id), danyuanIds: dy.map(x => x.id) };
       } catch (e) { return null; }
     };
+    const isDanqi = (id) => /^18[12]d{6}$/.test(String(id));
+    const isDanyuan = (id) => /^1701d{5}$/.test(String(id));
     const b0 = bagSnap();
-    if (b0 && b0.limit !== undefined && Number(b0.limit) <= 0) {
-      log('[幻境] 今日幻境次数已用完（rogueLikeLimit=0），跳过执行；待明日刷新后再跑');
-      return { ok: false, reason: '今日幻境次数已用完（rogueLikeLimit=0）', limit: b0.limit };
+    if (b0 && b0.limit !== undefined && Number(b0.limit) < needCount) {
+      log('[幻境] 今日幻境次数不足（需 ' + needCount + ' 次，当前 ' + b0.limit + '），跳过执行；待明日刷新后再跑，绝不买次数');
+      return { ok: false, reason: '今日幻境次数不足（需 ' + needCount + ' 次，当前 ' + b0.limit + '）', limit: b0.limit };
     }
     if (typeof hex_md5 !== 'function') return { ok: false, reason: '页面缺少 hex_md5，无法签名' };
-    log('[幻境] 开始关卡 ' + stageId + '（丹气 ' + (b0 ? b0.danqi : '?') + ' / 丹元 ' + (b0 ? b0.danyuan : '?') + '，剩余次数 ' + (b0 ? b0.limit : '?') + '）');
+    log('[幻境] 开始关卡 ' + stageId + '（丹气 ' + (b0 ? b0.danqi : '?') + ' / 丹元 ' + (b0 ? b0.danyuan : '?') + '，剩余次数 ' + (b0 ? b0.limit : '?') + '，本次将消耗 ' + needCount + ' 次）');
     const p = { stageId: stageId, params: { quicklyFight: true } };
     try { MUtil.checkCopyParam(p); } catch (e) {}
     let cur = null;
@@ -3118,32 +3127,39 @@ async function autoRun(opts) {
       return plan;
     };
     let pickOk = 0, pickFail = 0, firstErr = '';
+    let danqiPick = 0, danyuanPick = 0;
     const staged = []; // 每关汇总
-    let guard = 0;
+    let guard = 0, bossDone = 0;
     while (guard < maxStages) {
       guard++;
       const plan = planOf(cur);
-      let sOk = 0, sFail = 0;
+      let sOk = 0, sFail = 0, sDq = 0, sDy = 0;
       for (const e of plan) {
         if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
         try {
           const r = await protoRawCall((ok, err) => copyHandler.catchItem(e.itemId, e.num, { keyId: e.keyId, index: e.index, dropKey: e.dropKey }, ok, err), 5000);
-          if (r && r.code === 200) { pickOk++; sOk++; } else { pickFail++; sFail++; }
+          if (r && r.code === 200) { pickOk++; sOk++; if (isDanqi(e.itemId)) { danqiPick++; sDq++; } else if (isDanyuan(e.itemId)) { danyuanPick++; sDy++; } }
+          else { pickFail++; sFail++; }
         } catch (e) { pickFail++; sFail++; if (!firstErr) firstErr = String((e && e.message) || e); }
         await sleep(100);
       }
-      staged.push({ stageId: cur.stageId, drops: plan.length, ok: sOk, fail: sFail });
-      if (plan.length) log('[幻境] 第' + guard + '关 ' + cur.stageId + ' 拾取 ' + sOk + '/' + plan.length + ' 成功');
-      if (firstErr && sOk === 0) { log('[幻境] 拾取被拒（' + firstErr + '），提前结束'); break; }
+      let roomType = '';
+      try { const sc = dataApi.stage.findById(cur.stageId); roomType = (sc && sc.roomType) || ''; } catch (e) {}
+      if (roomType === 'BOSS') bossDone++;
+      const limNow = (bagSnap() || {}).limit;
+      staged.push({ stageId: cur.stageId, roomType: roomType, drops: plan.length, ok: sOk, fail: sFail, danqi: sDq, danyuan: sDy, limit: limNow });
+      if (plan.length || roomType === 'BOSS') log('[幻境] 第' + guard + '关 ' + cur.stageId + (roomType === 'BOSS' ? '(BOSS)' : '') + ' 拾取 ' + sOk + '/' + plan.length + (sDq ? ' 丹气+' + sDq : '') + (sDy ? ' 丹元+' + sDy : '') + '，剩余次数 ' + limNow);
+      if (plan.length && sOk === 0) log('[幻境] 本关拾取全部被拒（' + sFail + ' 条' + (firstErr ? '：' + firstErr : '') + '），按整局直通继续推进，不中断');
+      if (bossDone >= layers) { log('[幻境] 已完成 ' + bossDone + ' 层，结束推进'); break; }
       let n = null;
       try { n = await protoRawCall((ok, err) => copyHandler.enterRogueLikeNext(cur.stageId, 0, {}, {}, ok, err), 10000); } catch (e) { log('[幻境] 下一关(' + cur.stageId + ')无后续：' + String((e && e.message) || e)); break; }
       if (!n || !n.stageId || n.stageId === cur.stageId) break;
       cur = n;
       await sleep(350);
     }
-    log('[幻境] 拾取合计：成功 ' + pickOk + '，失败 ' + pickFail + (firstErr ? '（' + firstErr + '）' : ''));
+    log('[幻境] 拾取合计：成功 ' + pickOk + '，失败 ' + pickFail + (firstErr ? '（' + firstErr + '）' : '') + '；丹气 +' + danqiPick + '，丹元 +' + danyuanPick);
     await sleep(600);
-    const out = { ok: pickOk > 0, stageId: stageId, stages: staged, pickOk: pickOk, pickFail: pickFail, bagBefore: b0 };
+    const out = { ok: pickOk > 0, stageId: stageId, needCount: needCount, layers: layers, stages: staged, pickOk: pickOk, pickFail: pickFail, danqiPick: danqiPick, danyuanPick: danyuanPick, bagBefore: b0 };
     // 末关结算（服务端只验 md5；结算为官方收尾，若被拒不影响已到账的丹气/丹元）
     if (pickOk > 0 && PROTO_SETTLE_TPL && cur && cur.seed) {
       try {
@@ -3162,6 +3178,147 @@ async function autoRun(opts) {
     out.bagAfter = bagSnap();
     if (out.bagAfter && b0) log('[幻境] 完成：丹气 ' + b0.danqi + '→' + out.bagAfter.danqi + '，丹元 ' + b0.danyuan + '→' + out.bagAfter.danyuan + '，剩余次数 ' + out.bagAfter.limit);
     return out;
+  }
+
+  // ===== 万灵塔（pet_tower）：官方 quickFightAiCopy 内存推演逐关推进（enter 带 towerNum/clearId），打到打不过为止 =====
+  // 实测：enterSingleCopyNew({stageId:999040101,towerNum:层,clearId:关,params:{quicklyFight:true}}) → 带 info → MUtil.quickFightAiCopy 推演 + gameSettle 服务端校验；
+  // 首通（新 clearId）不扣奖励次数，失败(ret=0)无掉落且进度不变；掉落为 11300 宠物经验 + 宠物装备(petEquips)。
+  async function petTowerRun(opts) {
+    opts = opts || {};
+    const maxFights = Math.max(1, Math.min(20, Number(opts.maxFights) || 8));
+    const stageId = 999040101;
+    const readHist = () => {
+      try { const h = ModelManager.getPetTowerCopyHistory() || {}; return { floor: Number(h.towerNum) || 1, cleared: Array.isArray(h.clearIds) ? h.clearIds.map(Number) : [], num: h.num }; }
+      catch (e) { return { floor: 1, cleared: [], num: 0 }; }
+    };
+    const floorRows = (floor) => {
+      const t = (dataApi.petTower && (dataApi.petTower.data || dataApi.petTower)) || {};
+      const rows = [];
+      for (const k of Object.keys(t)) { const r = t[k]; if (r && Number(r.floor) === floor) rows.push(r); }
+      rows.sort((a, b) => Number(a.stage) - Number(b.stage));
+      return rows;
+    };
+    const lim = () => { try { return Number(dataMgr.curRecord.sundries.wanLingTaLimit) || 0; } catch (e) { return 0; } };
+    const h0 = readHist();
+    let curFloor = h0.floor, curCleared = h0.cleared.slice();
+    log('[万灵塔] 当前进度：第 ' + curFloor + ' 层，已通关卡 [' + curCleared.join(',') + ']，奖励次数 ' + lim());
+    const fights = [];
+    let okCount = 0;
+    for (let n = 0; n < maxFights; n++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      let rows = floorRows(curFloor);
+      let next = rows.find(r => curCleared.indexOf(Number(r.stage)) < 0);
+      if (!next) {
+        const h2 = readHist();
+        if (h2.floor > curFloor) { curFloor = h2.floor; curCleared = h2.cleared.slice(); rows = floorRows(curFloor); next = rows.find(r => curCleared.indexOf(Number(r.stage)) < 0); }
+        if (!next) { log('[万灵塔] 第 ' + curFloor + ' 层已无可打关卡（已清完或本地未同步），结束'); break; }
+      }
+      const clearId = Number(next.stage);
+      log('[万灵塔] 挑战 第' + curFloor + '层 第' + clearId + '关（战力 ' + next.power + '）…');
+      const params = { stageId: stageId, towerNum: curFloor, clearId: clearId, params: { quicklyFight: true } };
+      const rr = await new Promise(resolve => {
+        let done = false;
+        const fin = (o) => { if (done) return; done = true; clearTimeout(timer); resolve(o); };
+        const timer = setTimeout(() => fin({ ok: false, reason: '推演结算超时(40s)' }), 40000);
+        try {
+          MUtil.checkCopyParam(params);
+          copyHandler.enterSingleCopyNew(params, function (t) {
+            try { MUtil.checkPpppmEEE(t, params.params && params.params.ppppm); } catch (e) {}
+            if (t && t.hasOwnProperty('info')) {
+              MUtil.quickFightAiCopy({
+                serverData: t,
+                hideEffectFn: function () { fin({ ok: false, reason: '推演未完成（可能被前置状态拦截）' }); },
+                settleFn: function (sres) { fin({ ok: true, ret: sres && sres.ret, res: sres && sres.res }); }
+              });
+            } else {
+              fin({ ok: true, ret: (t && t.params && t.params.evaluate) || 1, res: t, direct: true });
+            }
+          }, null, function (err) { fin({ ok: false, reason: String((err && (err.error || err.message)) || err || '进入请求失败') }); });
+        } catch (e) { fin({ ok: false, reason: String((e && e.message) || e) }); }
+      });
+      if (!rr || !rr.ok) { log('[万灵塔] 第' + curFloor + '层第' + clearId + '关 失败：' + (rr && rr.reason)); fights.push({ floor: curFloor, clearId: clearId, win: false, reason: rr && rr.reason }); break; }
+      const res = rr.res || {};
+      const ch = res.copyHistory && res.copyHistory[String(stageId)];
+      const initDrops = Array.isArray(res.initDrops) ? res.initDrops : [];
+      const pe = res.drops && res.drops.petEquips ? res.drops.petEquips.length : 0;
+      if (rr.ret === 1) {
+        okCount++;
+        const nowFloor = ch ? (Number(ch.towerNum) || curFloor) : curFloor;
+        const nowCleared = ch && Array.isArray(ch.clearIds) ? ch.clearIds.map(Number) : curCleared.concat([clearId]);
+        log('[万灵塔] 第' + curFloor + '层第' + clearId + '关 通关！掉落 ' + (initDrops.length ? JSON.stringify(initDrops) : '无') + (pe ? ' 宠物装备×' + pe : '') + '，进度：第' + nowFloor + '层 已通关卡[' + nowCleared.join(',') + ']');
+        fights.push({ floor: curFloor, clearId: clearId, win: true, initDrops: initDrops, petEquips: pe });
+        curFloor = nowFloor; curCleared = nowCleared;
+        await sleep(250);
+      } else {
+        log('[万灵塔] 第' + curFloor + '层第' + clearId + '关 未通关（战力不足），停止推进（提升宠物战力后再跑）');
+        fights.push({ floor: curFloor, clearId: clearId, win: false });
+        break;
+      }
+    }
+    const hEnd = readHist();
+    log('[万灵塔] 完成：本次通关 ' + okCount + ' 关，进度 第' + curFloor + '层 已通关卡[' + curCleared.join(',') + ']，奖励次数 ' + lim());
+    return { ok: okCount > 0, floor: curFloor, cleared: curCleared, fights: fights, winCount: okCount, limit: lim(), localFloor: hEnd.floor, localCleared: hEnd.cleared };
+  }
+
+  // ===== 宝库（百宝袋宝箱）：openSurpriseBox({isAll:true}) 一键开启到期宝箱（零消耗；未到期服务端报「没有可开启的宝箱」） =====
+  async function baokuRun(opts) {
+    opts = opts || {};
+    const now = (() => { try { return ModelManager.getNowTime(); } catch (e) { return Date.now(); } })();
+    let bag = [];
+    try { bag = ModelManager.getSurpriseBoxBag() || []; } catch (e) {}
+    const valid = bag.filter(x => x && x.id);
+    const ready = valid.filter(x => Number(x.openTime) <= now);
+    const next = valid.filter(x => Number(x.openTime) > now).sort((a, b) => a.openTime - b.openTime)[0];
+    log('[宝库] 宝箱 ' + valid.length + ' 个，其中可立即开启 ' + ready.length + ' 个' + (next ? '；最早可开箱还需 ' + Math.ceil((next.openTime - now) / 60000) + ' 分钟' : ''));
+    if (!ready.length) {
+      return { ok: false, reason: '暂无可开启的宝箱（未到倒计时）', total: valid.length, ready: 0, nextInMs: next ? next.openTime - now : null };
+    }
+    try {
+      const r = await afCall((ok, err) => netHandler.openSurpriseBox({ isAll: true }, ok, err), 12000);
+      if (r && r.error) { log('[宝库] 开箱被拒：' + r.error); return { ok: false, reason: String(r.error) }; }
+      let dropsInfo = '';
+      try { if (r && r.drops) { ModelManager.giveItem(r.drops, { show: false }); dropsInfo = JSON.stringify(r.drops).slice(0, 200); } } catch (e) {}
+      const opened = (r && r.openIndexs) || [];
+      log('[宝库] 已开启 ' + opened.length + ' 个宝箱' + (dropsInfo ? '，奖励：' + dropsInfo : ''));
+      return { ok: true, opened: opened.length, drops: r && r.drops };
+    } catch (e) { log('[宝库] 开箱失败：' + String((e && e.message) || e)); return { ok: false, reason: String((e && e.message) || e) }; }
+  }
+
+  // ===== 幸运抽奖（活动 200025 祈签送福）：仅在有免费次数(val>0)且奖池未抽满时用 isCost=false 抽，绝不花元宝 =====
+  async function luckyDrawRun(opts) {
+    opts = opts || {};
+    let act = null;
+    try { act = ModelManager.getActivityDataByType(200025); } catch (e) {}
+    if (!act) { log('[幸运抽奖] 活动 200025（祈签送福）当前未开放，跳过'); return { ok: false, reason: '活动未开放' }; }
+    const pid = (act && act.id) || 2000251;
+    let p = null;
+    try { p = ModelManager.getActivitiesPromotionsById(pid); } catch (e) {}
+    if (!p) { log('[幸运抽奖] 未取到活动数据（' + pid + '），跳过'); return { ok: false, reason: '未取到活动数据' }; }
+    const hasDraw = (p.data && p.data.hasDraw) || {};
+    let rows = [];
+    try { rows = dataApi.luckyDraw.findByOpts({ group: 1 }) || []; } catch (e) {}
+    const remainObj = {}; let remainNum = 0;
+    for (const r of rows) { if (!remainObj.hasOwnProperty(r.id)) remainObj[r.id] = Number(r.times) || 0; if (hasDraw[r.id]) remainObj[r.id] -= Number(hasDraw[r.id]) || 0; remainNum += remainObj[r.id]; }
+    const free = Number(p.val) || 0;
+    log('[幸运抽奖] 活动 ' + pid + '：免费次数 ' + free + '，奖池剩余 ' + remainNum);
+    if (free <= 0) { log('[幸运抽奖] 今日无免费次数，不花元宝，跳过'); return { ok: false, reason: '今日无免费次数', val: free, remainNum: remainNum }; }
+    if (remainNum <= 0) { log('[幸运抽奖] 奖池已抽满，跳过'); return { ok: false, reason: '奖池已抽满', val: free }; }
+    let drawn = 0; const got = [];
+    for (let i = 0; i < free && i < remainNum; i++) {
+      if (window.__ZM_STOP_REQ__) throw new Error('__ZM_USER_STOP__');
+      try {
+        const r = await afCall((ok, err) => netHandler.getLuckyDraw(pid, false, ok, err), 10000);
+        if (r && r.error) { log('[幸运抽奖] 第' + (i + 1) + '抽被拒：' + r.error); break; }
+        if (r && Array.isArray(r.cost) && r.cost.length) { log('[幸运抽奖] 返回含消耗 ' + JSON.stringify(r.cost) + '，立即停止避免误扣'); break; }
+        try { if (r && r.drops) ModelManager.giveItem(r.drops, { show: false }); } catch (e) {}
+        try { if (r && r.info) ModelManager.setActivitiesPromotionsById(pid, r.info); } catch (e) {}
+        drawn++; got.push(r && (r.drops || r.luckyDrawId));
+        log('[幸运抽奖] 第' + (i + 1) + '抽：' + JSON.stringify((r && (r.drops || r.luckyDrawId)) || r).slice(0, 160));
+      } catch (e) { log('[幸运抽奖] 第' + (i + 1) + '抽异常：' + String((e && e.message) || e)); break; }
+      await sleep(500);
+    }
+    log('[幸运抽奖] 完成，本次免费抽 ' + drawn + ' 次');
+    return { ok: drawn > 0, drawn: drawn, val: free, remainNum: remainNum };
   }
 
   // ===== 日常组合：按给定顺序依次执行多个已就绪模块，单项失败不中断，最后汇总 =====
@@ -3217,7 +3374,19 @@ async function autoRun(opts) {
         } catch (e) { log('[悬赏] 接取异常：' + String((e && e.message) || e)); break; }
       }
       let clear = null;
-      try { clear = await protoClearRun({ stageId: task.id }); } catch (e) { clear = { ok: false, reason: String((e && e.message) || e) }; }
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try { clear = await protoClearRun({ stageId: task.id }); } catch (e) { clear = { ok: false, reason: String((e && e.message) || e) }; }
+        if (clear && clear.ok) break;
+        const why = String((clear && clear.reason) || '未知');
+        if (attempt < 3 && /超时|频繁|战斗中/.test(why)) {
+          log('[悬赏] 任务关进入未响应（' + why + '），' + (attempt * 4) + ' 秒后第 ' + (attempt + 1) + ' 次尝试');
+          await sleep(attempt * 4000);
+          try { await protoRawCall((ok) => copyHandler.gameExit(ok, {}), 4000); } catch (e) {}
+          await sleep(800);
+          continue;
+        }
+        break;
+      }
       if (!clear || !clear.ok) { log('[悬赏] 任务关协议通关失败：' + ((clear && clear.reason) || '未知')); break; }
       await sleep(300);
       let r = null;
@@ -3226,7 +3395,7 @@ async function autoRun(opts) {
       const items = (r.drops && r.drops.items) || [];
       done.push({ id: task.id, drops: items });
       log('[悬赏] 第 ' + (i + 1) + ' 单完成并领奖：' + items.map(x => x.itemType + ':' + x.id + '×' + (x.num || x.count)).join('、'));
-      await sleep(500);
+      await sleep(1500);
     }
     log('[悬赏] 本次完成 ' + done.length + ' 单悬赏');
     return { ok: true, claimed: done.length, results: done };
@@ -3251,7 +3420,7 @@ async function autoRun(opts) {
       ready: true,
       group: '主线 / 推图',
       name: '西行幻境协议通关（内丹/丹元）',
-      hint: '西行幻境协议链：enterSingleCopyNew(1010) 进本 → enterRogueLikeNext 逐关推进 → 每关按 drops 全量 catchItem 拾取（丹气/丹元直接入袋）→ 末关 md5 签名 gameSettle → gameExit。局内行囊道具带不出来无需处理；次数校验在拾取（rogueLikeLimit=0 报「次数不足」），每次进本扣 1 次，零额外消耗。',
+      hint: '西行幻境协议链：enterSingleCopyNew(1010) 进本 → enterRogueLikeNext 逐层逐关推进（完整一局 = 3 层 / 3 个幻境，共 15 关左右）→ 每关按 drops 全量 catchItem 拾取（丹气/丹元直接入袋）→ 末关 md5 签名 gameSettle → gameExit。次数规则：入口 1003~1022 每局消耗 3 次奖励次数（每层 1 次），次数 <3 自动跳过、绝不买次数。丹气来自各关 dropDanqiBox（4007 丹气宝箱 / 4008 首领丹气宝箱），丹元来自 BOSS 房 4014 首领丹元宝箱及隐藏宝箱房。局内行囊道具带不出来无需处理。',
       run: async (opts) => rogueClearRun(opts || {}),
     },
     // ---- 日常领奖：逐项独立协议模块（各做各的，可单独运行；不再有「一条龙」组合） ----
@@ -3345,7 +3514,13 @@ async function autoRun(opts) {
       hint: '官方 netHandler.sweepingCopy 毫秒级结算（不进副本）：需已通关 + 战力达标。低阶幻境（如 1001~1005 白骨~车迟幻境）官方速通配 0 券免费且免活力、每次 +50 活跃；普通主线关耗活力；罗汉堂关（如 999020101）耗罗汉堂次数免活力；其余关卡券上限默认 0（绝不擅自花速通券）。',
       run: async (opts) => mainlineSweepRun(opts || {}),
     },
-    pet_tower: { ready: false, group: '日常 / 资源', name: '万灵塔', hint: '原生接口 PetTowerModelManager / dataApi.petTower' },
+    pet_tower: {
+      ready: true,
+      group: 'PVP / 竞技',
+      name: '万灵塔（养灵塔）',
+      hint: '官方 quickFightAiCopy 内存推演逐关推进（enter 带 towerNum/clearId）：读当前层进度，按关卡顺序挑战未通关卡，胜利掉落宠物经验(11300)与宠物装备(petEquips)；首通不扣奖励次数；打不过(ret=0)自动停止，零消耗、不进战斗场景。',
+      run: async (opts) => petTowerRun(opts || {}),
+    },
     league_donate: {
       ready: true,
       group: '日常 / 资源',
@@ -3360,7 +3535,13 @@ async function autoRun(opts) {
       hint: '官方 fetchMails 一键领取全部未取附件的邮件；只领附件，绝不删除邮件，零消耗。',
       run: async () => claimAllMails(),
     },
-    lucky_draw: { ready: false, group: '日常 / 资源', name: '幸运抽奖', hint: '对应活动 200025（幸运赐福类转盘）当前未开放；其免费抽奖次数耗尽后会转扣道具，为避免误扣未接入' },
+    lucky_draw: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '幸运抽奖（祈签送福）',
+      hint: '活动 200025（祈签送福，promotionId 2000251）：仅当免费次数 val>0 且奖池未抽满时用 isCost=false 抽；今日 val=0 或奖池抽满自动跳过，绝不花元宝（若响应含 cost 立即停止）。',
+      run: async (opts) => luckyDrawRun(opts || {}),
+    },
     league_fishing: { ready: false, group: '日常 / 资源', name: '帮派钓鱼', hint: '配置表 dataApi.leagueFishing / leagueFishingCatch' },
     pet_arena: {
       ready: true,
@@ -3384,7 +3565,14 @@ async function autoRun(opts) {
       hint: '悬赏协议流：getWantedTask 读任务 → acceptWantedTask 接取 → 协议直通任务关（enter+结算，type 7 特殊玩法关服务端也放行且无掉落）→ completeWantedTask 领奖（实测发放大量灵魂/角色经验/宠物经验/坐骑经验/道具）。每单完成后服务端自动刷新新任务，可连续完成；默认最多 3 单，零消耗。',
       run: async (opts) => wantedRun(opts || {}),
     },
-    zld_baoku_merchant: { ready: false, group: '日常 / 资源', name: '镇妖塔 / 百宝库 / 神秘商人', hint: '待探查具体模块入口与原生接口' },
+    baoku: {
+      ready: true,
+      group: '日常 / 资源',
+      name: '宝库（宝箱一键开启）',
+      hint: '读 ModelManager.getSurpriseBoxBag()，仅当有 openTime 已到期宝箱时调 netHandler.openSurpriseBox({isAll:true}) 一键开启（零消耗，开自己的宝箱）；未到期时服务端报「没有可开启的宝箱」，模块记录最早可开倒计时后跳过。',
+      run: async (opts) => baokuRun(opts || {}),
+    },
+    zld_baoku_merchant: { ready: false, group: '日常 / 资源', name: '镇妖塔 / 神秘商人', hint: '暂未在游戏内定位到「镇妖塔」对应玩法入口；「神秘商人」为 shopHandler 的限购/心情商店（涉及购买消耗），待确认是否要做' },
   };
   const MODULE_CATALOG = Object.keys(MODULES).map(id => ({ id, name: MODULES[id].name, group: MODULES[id].group || '其他', ready: !!MODULES[id].ready, hint: MODULES[id].hint || '' }));
 
@@ -3428,7 +3616,7 @@ async function autoRun(opts) {
       ts: Date.now(),
       engineState: stateInfo.state,
       paused: !!stateInfo.paused,
-      ver: "0.5.10",
+      ver: "0.5.11",
       snap, extra, botStats,
       scene: (() => { try { return cc.director.getRunningScene().name; } catch (e) { return ''; } })(),
     };
@@ -3546,7 +3734,7 @@ async function autoRun(opts) {
     if (stateInfo.state === 'idle') getStatusSnapshot().then(s => emit('status', s)).catch(() => {});
   }, 4000);
 
-  window.__ZM_ENGINE__ = { version: "0.5.10", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
-  emit('ready', { version: "0.5.10" });
-  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.10");
+  window.__ZM_ENGINE__ = { version: "0.5.11", start, stop, pause, resume, getStatusSnapshot, modules: MODULE_CATALOG };
+  emit('ready', { version: "0.5.11" });
+  console.log('[ZM-LL] 副本速通插件引擎已就绪 version=' + "0.5.11");
 })();

@@ -292,11 +292,11 @@
             <label>大关 ID（stageId）
               <input id="inpRogueStage" type="number" min="1" value="1010" />
             </label>
-            <label>最多推进关卡数（1~12）
-              <input id="inpRogueMaxStages" type="number" min="1" max="12" value="5" />
+            <label>最多推进关卡数（1~30，完整一局约15关）
+              <input id="inpRogueMaxStages" type="number" min="1" max="30" value="24" />
             </label>
           </div>
-          <div class="hint">协议链：<code>enterSingleCopyNew(1010)</code> → <code>enterRogueLikeNext</code> 逐关推进 → 每关按 <code>drops</code> 全量 <code>catchItem</code> 拾取（<strong>丹气/丹元直接入丹气袋/丹元袋</strong>，局内行囊道具带不出来无需处理）→ 末关 md5 签名 <code>gameSettle</code> → <code>gameExit</code>。次数校验在拾取：<code>rogueLikeLimit=0</code> 时服务端报「次数不足」，模块检测到次数为 0 会直接跳过，绝不买次数。</div>
+          <div class="hint">协议链：<code>enterSingleCopyNew(1010)</code> → <code>enterRogueLikeNext</code> 逐层逐关推进（<strong>完整一局 = 3 层 / 3 个幻境</strong>，约 15 关，每层 1 个 BOSS）→ 每关按 <code>drops</code> 全量 <code>catchItem</code> 拾取（<strong>丹气/丹元直接入丹气袋/丹元袋</strong>，局内行囊道具带不出来无需处理）→ 末关 md5 签名 <code>gameSettle</code> → <code>gameExit</code>。<strong>次数规则：入口关卡 1003~1022 每局消耗 3 次奖励次数（每层 1 次）</strong>，次数 &lt;3 模块直接跳过，绝不买次数。丹气来自各关丹气宝箱（4007）/首领丹气宝箱（4008），丹元来自 BOSS 房首领丹元宝箱（4014）与隐藏宝箱房。</div>
         </div>
 
         <div class="card" id="cardDonate" style="display:none">

@@ -1,6 +1,15 @@
 node_modules/
 dist/
 *.log
+*.log.pid
+*.pid
 *.zip
 .DS_Store
 Thumbs.db
+# 逆向参考产物（体积大且为游戏包副本，不入库）
+reference/
+# Android 构建中间产物 / 本地调试签名
+android/build/
+android/keystore/
+# 截图产物
+design/*.png

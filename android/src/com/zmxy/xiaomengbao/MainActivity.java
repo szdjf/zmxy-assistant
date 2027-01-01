@@ -497,10 +497,29 @@ public class MainActivity extends Activity {
             AlphaAnimation consoleIn = new AlphaAnimation(0f, 1f);
             consoleIn.setDuration(450);
             consoleWv.startAnimation(consoleIn);
-            // 游戏自带「开屏福利已自动检查」弹窗自动点掉（延迟等弹窗渲染）
+            // 游戏自带「开屏福利已自动检查」弹窗自动点掉（轮询，弹窗可能晚于 600ms 才渲染）
             handler.postDelayed(new Runnable() { public void run() {
-              gameWv.evaluateJavascript(
-                "(function(){var els=document.querySelectorAll('a,button,div,span');for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t==='好的，知道了'||t.indexOf('知道了')>=0&&t.length<8){els[i].click();return 'clicked:'+t;}}return 'no-btn';})()", null);
+              final int[] tries = {0};
+              final boolean[] dismissed = {false};
+              final Runnable[] pollRef = new Runnable[1];
+              pollRef[0] = new Runnable() {
+                @Override public void run() {
+                  if (dismissed[0]) return;
+                  if (splash != null && splash.getVisibility() == View.VISIBLE) {
+                    if (++tries[0] < 12) handler.postDelayed(pollRef[0], 800); return; // 启动画面还在，稍后再试
+                  }
+                  try {
+                    gameWv.evaluateJavascript(
+                      "(function(){var els=document.querySelectorAll('a,button,div,span');for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t==='好的，知道了'||t.indexOf('知道了')>=0&&t.length<8){els[i].click();return 'clicked:'+t;}}return 'no-btn';})()", new ValueCallback<String>() {
+                        @Override public void onReceiveValue(String v) {
+                          if (v != null && v.indexOf("clicked:") >= 0) { dismissed[0] = true; Log.i(TAG, "welfare dialog dismissed: " + v); }
+                        }
+                      });
+                  } catch (Exception ignored) {}
+                  if (++tries[0] < 12) handler.postDelayed(pollRef[0], 800); // 最多轮询 ~10s
+                }
+              };
+              pollRef[0].run();
             }}, 600);
           }});
         }
@@ -687,7 +706,7 @@ public class MainActivity extends Activity {
       for (int i = start; i < logs.size(); i++) recent.append(logs.get(i).optString("line")).append("\n");
     }
     final StringBuilder issueTxt = new StringBuilder();
-    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.2.4\n模块：").append(cnName).append(" (").append(mid).append(")")
+    issueTxt.append("【小梦宝 issue 反馈】\n版本：v1.2.5\n模块：").append(cnName).append(" (").append(mid).append(")")
       .append("\n现象：开屏自动领取与手动卡片运行均失败\n失败原因：").append(summary)
       .append("\n最近日志：\n").append(recent.toString());
 
